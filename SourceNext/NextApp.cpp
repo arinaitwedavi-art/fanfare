@@ -53,6 +53,9 @@ public:
     juce::Colour colour { 0xff5aa9ff };
     float value = 0.5f;
     bool toggle = false;
+    int cc = -1;
+    int channel = 1;
+    bool showOnPhone = true;
   };
 
   SurfaceComponent() {
@@ -415,6 +418,20 @@ private:
   }
   void handleIncomingMidiMessage(juce::MidiInput *,
                                  const juce::MidiMessage &message) override {
+    const int idx = midiLearnWidget.load();
+    if (idx >= 0 && message.isController()) {
+      midiLearnWidget.store(-1);
+      const int cc = message.getControllerNumber();
+      const int ch = message.getChannel();
+      juce::MessageManager::callAsync([this, idx, cc, ch] {
+        if (idx >= 0 && idx < (int)widgets.size()) {
+          widgets[idx].cc = cc;
+          widgets[idx].channel = ch;
+          learnStatus = "CC " + juce::String(cc) + " · Ch " + juce::String(ch);
+          repaint();
+        }
+      });
+    }
     midiCollector.handleIncomingMidiMessage(nullptr, message);
   }
 
@@ -509,6 +526,8 @@ private:
       p.colour = (i == 0 ? kAccent : kPanel3);
       p.toggle = true;
       p.value = (i == 0 ? 1.0f : 0.0f);
+      p.cc = 60 + i;
+      p.channel = 1;
       widgets.push_back(p);
 
       Widget l;
@@ -516,6 +535,7 @@ private:
       l.id = "lane" + juce::String(i + 1) + ".label";
       l.label = "Part " + juce::String(i + 1);
       l.b = { i * laneW + 0.004f, 0.06f, laneW - 0.008f, 0.03f };
+      l.showOnPhone = false;
       widgets.push_back(l);
 
       Widget k;
@@ -525,6 +545,8 @@ private:
       k.b = { i * laneW + 0.008f, 0.095f, laneW - 0.016f, 0.115f };
       k.colour = lane[i];
       k.value = 0.30f + 0.06f * i;
+      k.cc = 30 + i;
+      k.channel = 1;
       widgets.push_back(k);
 
       Widget f;
@@ -533,6 +555,8 @@ private:
       f.b = { i * laneW + 0.014f, 0.245f, laneW - 0.028f, 0.55f };
       f.colour = lane[i];
       f.value = 0.44f + 0.05f * i;
+      f.cc = 20 + i;
+      f.channel = 1;
       widgets.push_back(f);
 
       Widget m;
@@ -542,6 +566,8 @@ private:
       m.b = { i * laneW + 0.008f, 0.82f, (laneW - 0.024f) / 2.0f, 0.04f };
       m.colour = juce::Colour(0xffe06a63);
       m.toggle = true;
+      m.cc = 40 + i;
+      m.channel = 1;
       widgets.push_back(m);
 
       Widget s;
@@ -552,6 +578,8 @@ private:
               (laneW - 0.024f) / 2.0f, 0.04f };
       s.colour = juce::Colour(0xffe0b25c);
       s.toggle = true;
+      s.cc = 50 + i;
+      s.channel = 1;
       widgets.push_back(s);
     }
 
@@ -560,6 +588,7 @@ private:
     ml.id = "master.label";
     ml.label = "Master";
     ml.b = { 8 * laneW + 0.004f, 0.0f, laneW - 0.008f, 0.05f };
+    ml.showOnPhone = false;
     widgets.push_back(ml);
 
     Widget mf;
@@ -569,6 +598,8 @@ private:
     mf.b = { 8 * laneW + 0.018f, 0.245f, laneW - 0.036f, 0.59f };
     mf.colour = juce::Colour(0xff2f8fa3);
     mf.value = 0.64f;
+    mf.cc = 70;
+    mf.channel = 1;
     widgets.push_back(mf);
 
     Widget st;
@@ -577,6 +608,8 @@ private:
     st.label = "STOP";
     st.b = { 8 * laneW + 0.014f, 0.86f, laneW - 0.028f, 0.05f };
     st.colour = juce::Colour(0xffc94a44);
+    st.cc = 71;
+    st.channel = 1;
     widgets.push_back(st);
   }
 
@@ -597,9 +630,43 @@ private:
     repaint();
   }
 
+  static juce::String kindName(Widget::Kind k) {
+    switch (k) {
+      case Widget::Fader: return "Fader";
+      case Widget::Knob: return "Knob";
+      case Widget::Button: return "Button";
+      default: return "Label";
+    }
+  }
+
+  juce::Rectangle<int> inspectorBounds() const {
+    return { pageRect.getRight() - 440, pageRect.getY() + 16, 420,
+             pageRect.getHeight() - 32 };
+  }
+  juce::Rectangle<int> insTabsRect() const {
+    auto r = inspectorBounds().reduced(18, 16);
+    return r.removeFromTop(38);
+  }
+  juce::Rectangle<int> insLearnRect() const {
+    auto r = inspectorBounds().reduced(20, 18);
+    r.removeFromTop(150);
+    return r.removeFromTop(52);
+  }
+  juce::Rectangle<int> insPhoneRect() const {
+    auto r = inspectorBounds().reduced(20, 18);
+    r.removeFromTop(220);
+    return r.removeFromTop(28);
+  }
+  juce::Rectangle<int> insSwatchRect(int i) const {
+    auto r = inspectorBounds().reduced(20, 18);
+    r.removeFromTop(130);
+    auto row = r.removeFromTop(34);
+    const int w = row.getWidth() / 8;
+    return { row.getX() + i * w + 4, row.getY() + 4, 24, 24 };
+  }
+
   void paintVisual(juce::Graphics &g) {
-    for (int i = 0; i < (int)widgets.size(); ++i) {
-      const auto &w = widgets[i];
+    for (int i = 0; i < (int)widgets.size(); ++i) {      const auto &w = widgets[i];
       auto r = widgetRect(w);
 
       if (w.kind == Widget::Fader) {
@@ -679,11 +746,191 @@ private:
         g.fillRect(r.getRight() - 7.0f, r.getBottom() - 7.0f, 12.0f, 12.0f);
       }
     }
+    paintInspector(g);
+  }
+
+  void paintInspector(juce::Graphics &g) {
+    if (!editMode || selectedWidget < 0 ||
+        selectedWidget >= (int)widgets.size())
+      return;
+    const auto &w = widgets[selectedWidget];
+    auto r = inspectorBounds();
+    g.setColour(kPanel2);
+    g.fillRoundedRectangle(r.toFloat(), 18.0f);
+    g.setColour(kLine2);
+    g.drawRoundedRectangle(r.toFloat(), 18.0f, 1.0f);
+
+    g.setColour(kText);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::bold)));
+    g.drawText(kindName(w.kind) + " · " + w.label,
+               r.reduced(20, 16).removeFromTop(24),
+               juce::Justification::centredLeft);
+
+    auto tr = insTabsRect();
+    const int tw = tr.getWidth() / 4;
+    const char *names[4] = {"Widget", "Parameter", "MIDI", "Style"};
+    for (int i = 0; i < 4; ++i) {
+      auto tab = tr.withX(tr.getX() + i * tw).withWidth(tw - 4);
+      if (i == inspectorTab) {
+        g.setColour(kPanel3);
+        g.fillRoundedRectangle(tab.toFloat(), 999.0f);
+        g.setColour(kAccent);
+        g.drawRoundedRectangle(tab.toFloat(), 999.0f, 1.0f);
+      }
+      g.setColour(i == inspectorTab ? kText : kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                             juce::Font::plain)));
+      g.drawText(names[i], tab, juce::Justification::centred);
+    }
+
+    auto body = r.reduced(20, 18);
+    body.removeFromTop(56);
+    auto labelLine = [&](const juce::String &text) {
+      g.setColour(kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 11.0f,
+                                             juce::Font::plain)));
+      g.drawText(text, body.removeFromTop(18), juce::Justification::centredLeft);
+    };
+    auto valueLine = [&](const juce::String &text) {
+      g.setColour(kText);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f,
+                                             juce::Font::plain)));
+      g.drawText(text, body.removeFromTop(24), juce::Justification::centredLeft);
+      body.removeFromTop(4);
+    };
+
+    if (inspectorTab == 0) {
+      labelLine("TYPE");
+      valueLine(kindName(w.kind));
+      labelLine("ID");
+      valueLine(w.id);
+      labelLine("POSITION");
+      valueLine(juce::String(w.b.getX(), 2) + ", " +
+                juce::String(w.b.getY(), 2) + " · " +
+                juce::String(w.b.getWidth(), 2) + " × " +
+                juce::String(w.b.getHeight(), 2));
+      auto pr = body.removeFromTop(26).removeFromLeft(46).toFloat();
+      g.setColour(w.showOnPhone ? kAccent : kPanel3);
+      g.fillRoundedRectangle(pr, 13.0f);
+      g.setColour(w.showOnPhone ? kAccentInk : kDim);
+      g.fillEllipse(w.showOnPhone ? pr.getRight() - 23.0f : pr.getX() + 3.0f,
+                    pr.getY() + 3.0f, 20.0f, 20.0f);
+      g.setColour(kDim);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                             juce::Font::plain)));
+      g.drawText("Show on phone", body.withY((int)pr.getY()),
+                 juce::Justification::centredLeft);
+    } else if (inspectorTab == 1) {
+      labelLine("TARGET");
+      valueLine("None yet");
+      labelLine("RANGE");
+      valueLine("Min 0 · Max 127 · Invert off");
+      auto lr = insLearnRect();
+      g.setColour(kAccent);
+      g.fillRoundedRectangle(lr.toFloat(), 12.0f);
+      g.setColour(kAccentInk);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                             juce::Font::bold)));
+      g.drawText("LEARN · move a control in the plugin", lr,
+                 juce::Justification::centred);
+    } else if (inspectorTab == 2) {
+      labelLine("CC");
+      valueLine(w.cc >= 0 ? juce::String(w.cc) : "Not set");
+      labelLine("CHANNEL");
+      valueLine(juce::String(w.channel));
+      auto lr = insLearnRect();
+      g.setColour(kAccent);
+      g.fillRoundedRectangle(lr.toFloat(), 12.0f);
+      g.setColour(kAccentInk);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                             juce::Font::bold)));
+      g.drawText("LEARN · move a CC", lr, juce::Justification::centred);
+
+      auto pr = insPhoneRect();
+      auto sw = pr.removeFromLeft(46).toFloat();
+      g.setColour(w.showOnPhone ? kAccent : kPanel3);
+      g.fillRoundedRectangle(sw, 13.0f);
+      g.setColour(w.showOnPhone ? kAccentInk : kDim);
+      g.fillEllipse(w.showOnPhone ? sw.getRight() - 23.0f : sw.getX() + 3.0f,
+                    sw.getY() + 3.0f, 20.0f, 20.0f);
+      g.setColour(kDim);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                             juce::Font::plain)));
+      g.drawText("Show on phone", pr, juce::Justification::centredLeft);
+    } else {
+      labelLine("LABEL");
+      valueLine(w.label);
+      labelLine("COLOUR");
+      static const juce::uint32 sw[8] = {
+        0xffe06a63, 0xffd98a5b, 0xffd9b25b, 0xff7fb98a,
+        0xff5aa9ff, 0xff6f9be8, 0xffb08ab8, 0xff9a9aa0 };
+      for (int i = 0; i < 8; ++i) {
+        auto sr = insSwatchRect(i);
+        g.setColour(juce::Colour(sw[i]));
+        g.fillEllipse(sr.toFloat());
+        if (w.colour == juce::Colour(sw[i])) {
+          g.setColour(kText);
+          g.drawEllipse(sr.toFloat().expanded(2.0f), 2.0f);
+        }
+      }
+    }
+
+    if (learnStatus.isNotEmpty()) {
+      g.setColour(kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 11.0f,
+                                             juce::Font::plain)));
+      g.drawText(learnStatus, r.reduced(20, 16).removeFromBottom(22),
+                 juce::Justification::centredLeft);
+    }
   }
 
   void mouseDown(const juce::MouseEvent &e) override {
     if (active != 2)
       return;
+    const auto pi = e.getPosition();
+    if (editMode && selectedWidget >= 0 &&
+        selectedWidget < (int)widgets.size() &&
+        inspectorBounds().contains(pi)) {
+      auto tr = insTabsRect();
+      if (tr.contains(pi)) {
+        const int tw = juce::jmax(1, tr.getWidth() / 4);
+        inspectorTab = juce::jlimit(0, 3, (pi.x - tr.getX()) / tw);
+        repaint();
+        return;
+      }
+      if (inspectorTab == 1 && insLearnRect().contains(pi)) {
+        learnStatus = "Parameter mapping lands with the CC manager.";
+        repaint();
+        return;
+      }
+      if (inspectorTab == 2) {
+        if (insLearnRect().contains(pi)) {
+          midiLearnWidget.store(selectedWidget);
+          learnStatus = "Move a CC from the phone or keyboard.";
+          repaint();
+          return;
+        }
+        if (insPhoneRect().contains(pi)) {
+          widgets[selectedWidget].showOnPhone =
+              !widgets[selectedWidget].showOnPhone;
+          repaint();
+          return;
+        }
+      }
+      if (inspectorTab == 3) {
+        static const juce::uint32 sw[8] = {
+          0xffe06a63, 0xffd98a5b, 0xffd9b25b, 0xff7fb98a,
+          0xff5aa9ff, 0xff6f9be8, 0xffb08ab8, 0xff9a9aa0 };
+        for (int i = 0; i < 8; ++i)
+          if (insSwatchRect(i).contains(pi)) {
+            widgets[selectedWidget].colour = juce::Colour(sw[i]);
+            repaint();
+            return;
+          }
+      }
+      return; // clicks inside the inspector never select a widget
+    }
+
     const auto p = e.position;
     int hit = -1;
     for (int i = (int)widgets.size() - 1; i >= 0; --i)
@@ -798,6 +1045,9 @@ private:
 
   std::vector<Widget> widgets;
   int selectedWidget = -1;
+  int inspectorTab = 1;       // 0 Widget, 1 Parameter, 2 MIDI, 3 Style
+  std::atomic<int> midiLearnWidget { -1 };
+  juce::String learnStatus;
   bool editMode = false;
   bool resizing = false;
   bool editingValue = false;
