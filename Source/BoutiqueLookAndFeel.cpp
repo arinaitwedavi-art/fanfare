@@ -1215,15 +1215,11 @@ void BoutiqueLookAndFeel::drawLinearSliderBackground(juce::Graphics &g, int x, i
 
   if (slider.isVertical()) {
     if (t.isStudio()) {
-      // Thin flat track, sparse hairline ticks, solid bus-coloured fill
+      // Thin flat track, solid bus-coloured fill. No scale ticks: the meter
+      // carries the level information and the face stays clean.
       const float trackW = 4.0f;
       const float endY = (float)(y + height);
       const float cx = (float)x + width * 0.5f;
-      g.setColour(t.hairline);
-      for (int i = 0; i <= 10; i += 2) {
-        float yPos = endY - ((float)i / 10.0f) * (float)height;
-        g.drawLine(cx - trackW - 6.0f, yPos, cx - trackW - 1.0f, yPos, 1.0f);
-      }
       juce::Rectangle<float> track(cx - trackW * 0.5f, (float)y, trackW, (float)height);
       g.setColour(t.sunken);
       g.fillRoundedRectangle(track, 2.0f);
