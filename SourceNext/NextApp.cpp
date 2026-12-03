@@ -46,6 +46,7 @@ class SurfaceComponent : public juce::Component,
 public:
   SurfaceComponent() {
     setOpaque(true);
+    setWantsKeyboardFocus(true);
     addAndMakeVisible(panic);
     panic.setButtonText("PANIC");
     panic.setColour(juce::TextButton::buttonColourId, kDanger);
@@ -78,6 +79,31 @@ public:
     const auto midiInputs = juce::MidiInput::getAvailableDevices();
     midiDeviceName = midiInputs.isEmpty() ? "All MIDI inputs · 16 parts"
                                          : midiInputs[0].name + " · 16 parts";
+
+    addAndMakeVisible(editBtn);
+    editBtn.setVisible(false);
+    editBtn.onClick = [this] {
+      editMode = !editMode;
+      editBtn.setButtonText(editMode ? "Done" : "Edit");
+      addBtn.setVisible(editMode && active == 2);
+      selectedWidget = -1;
+      repaint();
+    };
+    addAndMakeVisible(addBtn);
+    addBtn.setVisible(false);
+    addBtn.onClick = [this] {
+      juce::PopupMenu menu;
+      menu.addItem(1, "Fader");
+      menu.addItem(2, "Knob");
+      menu.addItem(3, "Button");
+      menu.addItem(4, "Label");
+      menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addBtn),
+                         [this](int result) {
+                           if (result > 0)
+                             addWidget(result);
+                         });
+    };
+    buildDefaultWidgets();
 
     // Audio + MIDI: the engine runs inside the audio callback. A plugin is
     // loaded in the next commit; for now this proves the device/engine path.
@@ -298,15 +324,7 @@ public:
         x += fw + gap;
       }
     } else if (active == 2) {
-      g.setColour(kDim);
-      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 22.0f, juce::Font::bold)));
-      g.drawText("Visual", page.reduced(48, 40).withTrimmedTop(20),
-                 juce::Justification::topLeft);
-      g.setColour(kFaint);
-      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
-      g.drawText("The 9-fader, 8-knob console lands next.",
-                 page.reduced(48, 40).withTrimmedTop(54),
-                 juce::Justification::topLeft);
+      paintVisual(g);
     } else {
       g.setColour(kDim);
       g.setFont(juce::Font(juce::FontOptions("Segoe UI", 22.0f, juce::Font::bold)));
@@ -352,6 +370,9 @@ public:
 
     auto page = getLocalBounds().withTrimmedTop(96 + 72).withTrimmedBottom(36)
                     .reduced(28, 10);
+    pageRect = page;
+    editBtn.setBounds(getWidth() - 170, 96 + 18, 90, 36);
+    addBtn.setBounds(getWidth() - 70, 96 + 18, 36, 36);
     const int top = page.getY() + 110;
     midiRect = { page.getX() + 70, top + 30, 280, 170 };
     pluginRect = { page.getCentreX() - 170, top, 340, 220 };
@@ -448,6 +469,301 @@ private:
     });
   }
 
+  // ---- Visual widget canvas ----
+  juce::Rectangle<int> widgetArea() const { return pageRect.reduced(34, 28); }
+
+  juce::Rectangle<float> widgetRect(const Widget &w) const {
+    auto a = widgetArea().toFloat();
+    return { a.getX() + w.b.getX() * a.getWidth(),
+             a.getY() + w.b.getY() * a.getHeight(),
+             w.b.getWidth() * a.getWidth(),
+             w.b.getHeight() * a.getHeight() };
+  }
+
+  void buildDefaultWidgets() {
+    widgets.clear();
+    const juce::Colour lane[8] = {
+      juce::Colour(0xff2f8fa3), juce::Colour(0xffc98a4a),
+      juce::Colour(0xff7b74c9), juce::Colour(0xff5aa383),
+      juce::Colour(0xff9a7b5a), juce::Colour(0xffa35a72),
+      juce::Colour(0xff5a78a3), juce::Colour(0xff8a8a8a) };
+    const float laneW = 1.0f / 9.0f;
+
+    for (int i = 0; i < 8; ++i) {
+      Widget p;
+      p.kind = Widget::Button;
+      p.id = "part" + juce::String(i + 1) + ".select";
+      p.label = "Part " + juce::String(i + 1);
+      p.b = { i * laneW + 0.003f, 0.0f, laneW - 0.006f, 0.05f };
+      p.colour = (i == 0 ? kAccent : kPanel3);
+      p.toggle = true;
+      p.value = (i == 0 ? 1.0f : 0.0f);
+      widgets.push_back(p);
+
+      Widget l;
+      l.kind = Widget::Label;
+      l.id = "lane" + juce::String(i + 1) + ".label";
+      l.label = "Part " + juce::String(i + 1);
+      l.b = { i * laneW + 0.004f, 0.06f, laneW - 0.008f, 0.03f };
+      widgets.push_back(l);
+
+      Widget k;
+      k.kind = Widget::Knob;
+      k.id = "part" + juce::String(i + 1) + ".knob";
+      k.label = "Cutoff";
+      k.b = { i * laneW + 0.008f, 0.095f, laneW - 0.016f, 0.115f };
+      k.colour = lane[i];
+      k.value = 0.30f + 0.06f * i;
+      widgets.push_back(k);
+
+      Widget f;
+      f.kind = Widget::Fader;
+      f.id = "part" + juce::String(i + 1) + ".fader";
+      f.b = { i * laneW + 0.014f, 0.245f, laneW - 0.028f, 0.55f };
+      f.colour = lane[i];
+      f.value = 0.44f + 0.05f * i;
+      widgets.push_back(f);
+
+      Widget m;
+      m.kind = Widget::Button;
+      m.id = "part" + juce::String(i + 1) + ".mute";
+      m.label = "M";
+      m.b = { i * laneW + 0.008f, 0.82f, (laneW - 0.024f) / 2.0f, 0.04f };
+      m.colour = juce::Colour(0xffe06a63);
+      m.toggle = true;
+      widgets.push_back(m);
+
+      Widget s;
+      s.kind = Widget::Button;
+      s.id = "part" + juce::String(i + 1) + ".solo";
+      s.label = "S";
+      s.b = { i * laneW + 0.008f + (laneW - 0.024f) / 2.0f + 0.004f, 0.82f,
+              (laneW - 0.024f) / 2.0f, 0.04f };
+      s.colour = juce::Colour(0xffe0b25c);
+      s.toggle = true;
+      widgets.push_back(s);
+    }
+
+    Widget ml;
+    ml.kind = Widget::Label;
+    ml.id = "master.label";
+    ml.label = "Master";
+    ml.b = { 8 * laneW + 0.004f, 0.0f, laneW - 0.008f, 0.05f };
+    widgets.push_back(ml);
+
+    Widget mf;
+    mf.kind = Widget::Fader;
+    mf.id = "master.fader";
+    mf.label = "Master";
+    mf.b = { 8 * laneW + 0.018f, 0.245f, laneW - 0.036f, 0.59f };
+    mf.colour = juce::Colour(0xff2f8fa3);
+    mf.value = 0.64f;
+    widgets.push_back(mf);
+
+    Widget st;
+    st.kind = Widget::Button;
+    st.id = "master.stop";
+    st.label = "STOP";
+    st.b = { 8 * laneW + 0.014f, 0.86f, laneW - 0.028f, 0.05f };
+    st.colour = juce::Colour(0xffc94a44);
+    widgets.push_back(st);
+  }
+
+  void addWidget(int kind) {
+    Widget w;
+    w.kind = static_cast<Widget::Kind>(juce::jlimit(0, 3, kind - 1));
+    w.id = "widget" + juce::String((int)widgets.size() + 1);
+    w.label = w.kind == Widget::Fader ? "Fader"
+             : w.kind == Widget::Knob  ? "Knob"
+             : w.kind == Widget::Button ? "Button" : "Label";
+    w.b = { 0.42f, 0.34f,
+            w.kind == Widget::Fader ? 0.07f : 0.10f,
+            w.kind == Widget::Fader ? 0.40f
+            : w.kind == Widget::Label ? 0.04f : 0.10f };
+    w.colour = kAccent;
+    widgets.push_back(w);
+    selectedWidget = (int)widgets.size() - 1;
+    repaint();
+  }
+
+  void paintVisual(juce::Graphics &g) {
+    for (int i = 0; i < (int)widgets.size(); ++i) {
+      const auto &w = widgets[i];
+      auto r = widgetRect(w);
+
+      if (w.kind == Widget::Fader) {
+        g.setColour(juce::Colour(0xff0a0b0e));
+        g.fillRoundedRectangle(r, 16.0f);
+
+        const float lvl = juce::jlimit(0.0f, 1.0f, w.value);
+        const float fh = (r.getHeight() - 2.0f) * lvl;
+        {
+          juce::Graphics::ScopedSaveState ss(g);
+          juce::Path clip;
+          clip.addRoundedRectangle(r, 16.0f);
+          g.reduceClipRegion(clip);
+          juce::Rectangle<float> liquid(r.getX() + 1.0f,
+                                        r.getBottom() - 1.0f - fh,
+                                        r.getWidth() - 2.0f, fh);
+          juce::ColourGradient grad(w.colour.darker(0.70f), liquid.getX(),
+                                    liquid.getBottom(), w.colour.brighter(0.15f),
+                                    liquid.getX(), liquid.getY(), false);
+          g.setGradientFill(grad);
+          g.fillRect(liquid);
+          if (fh > 4.0f) {
+            juce::Path ripple;
+            ripple.startNewSubPath(r.getX() + 1.0f, liquid.getY());
+            for (float t = 0.0f; t <= 1.0f; t += 0.1f)
+              ripple.lineTo(r.getX() + 1.0f + t * (r.getWidth() - 2.0f),
+                            liquid.getY() + std::sin(t * 6.28318f * 1.5f) * 2.0f);
+            g.setColour(w.colour.brighter(0.30f));
+            g.strokePath(ripple, juce::PathStrokeType(1.3f));
+          }
+        }
+        g.setColour(juce::Colour(0x22ffffff));
+        g.drawRoundedRectangle(r, 16.0f, 1.0f);
+      } else if (w.kind == Widget::Knob) {
+        auto c = r.getCentre();
+        const float rad = juce::jmin(r.getWidth(), r.getHeight()) * 0.40f;
+        g.setColour(kPanel4);
+        g.fillEllipse(c.x - rad, c.y - rad, rad * 2.0f, rad * 2.0f);
+        g.setColour(kLine2);
+        g.drawEllipse(c.x - rad, c.y - rad, rad * 2.0f, rad * 2.0f, 1.0f);
+
+        const float ang0 = -2.356194f;
+        const float ang1 = ang0 + 4.712389f * juce::jlimit(0.0f, 1.0f, w.value);
+        juce::Path ring;
+        ring.addCentredArc(c.x, c.y, rad + 4.0f, rad + 4.0f, 0.0f, ang0, ang1,
+                           true);
+        g.setColour(w.colour);
+        g.strokePath(ring, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
+                                                juce::PathStrokeType::rounded));
+        g.setColour(kText);
+        g.drawLine(c.x, c.y,
+                   c.x + std::cos(ang1) * (rad - 7.0f),
+                   c.y + std::sin(ang1) * (rad - 7.0f), 2.0f);
+        g.setColour(kFaint);
+        g.setFont(juce::Font(juce::FontOptions("Segoe UI", 11.0f, juce::Font::plain)));
+        g.drawText(w.label, r.getX() - 10.0f, r.getBottom() + 1.0f,
+                   r.getWidth() + 20.0f, 16.0f, juce::Justification::centred);
+      } else if (w.kind == Widget::Button) {
+        const bool on = w.value > 0.5f;
+        g.setColour(on ? w.colour : kPanel2);
+        g.fillRoundedRectangle(r, 10.0f);
+        g.setColour(on ? kAccentInk : kText);
+        g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::bold)));
+        g.drawText(w.label, r, juce::Justification::centred);
+        g.setColour(kLine);
+        g.drawRoundedRectangle(r, 10.0f, 1.0f);
+      } else {
+        g.setColour(kDim);
+        g.setFont(juce::Font(juce::FontOptions("Segoe UI", 13.0f,
+                                               juce::Font::plain)));
+        g.drawText(w.label, r, juce::Justification::centred);
+      }
+
+      if (editMode && i == selectedWidget) {
+        g.setColour(kAccent);
+        g.drawRoundedRectangle(r.expanded(3.0f), 6.0f, 2.0f);
+        g.fillRect(r.getRight() - 7.0f, r.getBottom() - 7.0f, 12.0f, 12.0f);
+      }
+    }
+  }
+
+  void mouseDown(const juce::MouseEvent &e) override {
+    if (active != 2)
+      return;
+    const auto p = e.position;
+    int hit = -1;
+    for (int i = (int)widgets.size() - 1; i >= 0; --i)
+      if (widgetRect(widgets[i]).contains(p)) {
+        hit = i;
+        break;
+      }
+    if (hit < 0) {
+      selectedWidget = -1;
+      repaint();
+      return;
+    }
+    selectedWidget = hit;
+    auto &w = widgets[hit];
+    dragStart = p;
+    startB = w.b;
+    startValue = w.value;
+    if (editMode) {
+      auto r = widgetRect(w);
+      resizing = p.x > r.getRight() - 16.0f && p.y > r.getBottom() - 16.0f;
+    } else if (w.kind == Widget::Fader) {
+      editingValue = true;
+      auto r = widgetRect(w);
+      w.value = juce::jlimit(0.0f, 1.0f,
+                             1.0f - (p.y - r.getY()) / r.getHeight());
+    } else if (w.kind == Widget::Knob) {
+      editingValue = true;
+    } else if (w.kind == Widget::Button) {
+      w.value = w.toggle ? (w.value > 0.5f ? 0.0f : 1.0f) : 1.0f;
+    }
+    repaint();
+  }
+
+  void mouseDrag(const juce::MouseEvent &e) override {
+    if (active != 2 || selectedWidget < 0)
+      return;
+    auto &w = widgets[selectedWidget];
+    auto area = widgetArea().toFloat();
+    const auto d = e.position - dragStart;
+    if (editMode) {
+      if (resizing) {
+        w.b.setWidth(juce::jmax(0.02f, startB.getWidth() + d.x / area.getWidth()));
+        w.b.setHeight(juce::jmax(0.02f, startB.getHeight() + d.y / area.getHeight()));
+        w.b.setX(juce::jlimit(0.0f, 1.0f - w.b.getWidth(), startB.getX()));
+        w.b.setY(juce::jlimit(0.0f, 1.0f - w.b.getHeight(), startB.getY()));
+      } else {
+        w.b.setX(juce::jlimit(0.0f, 1.0f - w.b.getWidth(),
+                              startB.getX() + d.x / area.getWidth()));
+        w.b.setY(juce::jlimit(0.0f, 1.0f - w.b.getHeight(),
+                              startB.getY() + d.y / area.getHeight()));
+      }
+    } else if (editingValue) {
+      if (w.kind == Widget::Fader) {
+        auto r = widgetRect(w);
+        w.value = juce::jlimit(0.0f, 1.0f,
+                               1.0f - (e.position.y - r.getY()) / r.getHeight());
+      } else if (w.kind == Widget::Knob) {
+        w.value = juce::jlimit(0.0f, 1.0f, startValue - d.y / 300.0f);
+      }
+    }
+    repaint();
+  }
+
+  void mouseUp(const juce::MouseEvent &) override {
+    resizing = false;
+    editingValue = false;
+  }
+
+  bool keyPressed(const juce::KeyPress &key) override {
+    if (active == 2 && editMode) {
+      if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
+        if (selectedWidget >= 0 &&
+            selectedWidget < (int)widgets.size()) {
+          widgets.erase(widgets.begin() + selectedWidget);
+          selectedWidget = -1;
+          repaint();
+          return true;
+        }
+      }
+      if (key == juce::KeyPress::escapeKey) {
+        editMode = false;
+        editBtn.setButtonText("Edit");
+        addBtn.setVisible(false);
+        selectedWidget = -1;
+        repaint();
+        return true;
+      }
+    }
+    return false;
+  }
+
   void selectTab(int index) {
     active = index;
     for (int i = 0; i < tabs.size(); ++i) {
@@ -462,10 +778,35 @@ private:
     pluginBox.setVisible(wiring);
     loadBtn.setVisible(wiring);
     statusLabel.setVisible(wiring);
+    editBtn.setVisible(index == 2);
+    addBtn.setVisible(index == 2 && editMode);
     repaint();
   }
 
   static constexpr const char *kTabs[4] = {"Wiring", "Mix", "Visual", "Settings"};
+
+  struct Widget {
+    enum Kind { Fader, Knob, Button, Label };
+    Kind kind = Fader;
+    juce::String id, label;
+    juce::Rectangle<float> b; // normalised 0..1 inside the page content
+    juce::Colour colour { 0xff5aa9ff };
+    float value = 0.5f;
+    bool toggle = false;
+  };
+
+  std::vector<Widget> widgets;
+  int selectedWidget = -1;
+  bool editMode = false;
+  bool resizing = false;
+  bool editingValue = false;
+  juce::Point<float> dragStart;
+  juce::Rectangle<float> startB;
+  float startValue = 0.5f;
+  juce::Rectangle<int> pageRect;
+  juce::TextButton editBtn{"Edit"};
+  juce::TextButton addBtn{"+"};
+
   juce::AudioDeviceManager deviceManager;
   FanfareEngine engine;
   juce::MidiMessageCollector midiCollector;
