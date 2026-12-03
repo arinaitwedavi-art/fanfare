@@ -170,8 +170,8 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
     updateStressTestButtonState();
   };
 
-  addSettingButton(aboutBtn, "ABOUT FANFARE (v" OPENRIG_VERSION_STRING ")");
-  aboutBtn.setTooltip("Fanfare Stage Engine philosophy, version & stage credits.");
+  addSettingButton(aboutBtn, "ABOUT SURFACE (v" OPENRIG_VERSION_STRING ")");
+  aboutBtn.setTooltip("Surface Stage Engine philosophy, version & stage credits.");
   aboutBtn.onClick = [this] { clicked(actions.onAbout); };
 
   confirmOverwriteToggle.setTooltip(

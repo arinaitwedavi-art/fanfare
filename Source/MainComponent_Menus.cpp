@@ -54,14 +54,14 @@ void MainComponent::showEngineTuningModal() {
 }
 
 void MainComponent::showAboutDialog() {
-  auto *w = new juce::AlertWindow("About Fanfare", "",
+  auto *w = new juce::AlertWindow("About Surface", "",
                                   juce::MessageBoxIconType::InfoIcon);
 
   class AboutCustomComponent : public juce::Component {
   public:
     AboutCustomComponent() {
       infoLabel.setText(
-          "Fanfare Live Performance Host  |  v" OPENRIG_VERSION_STRING "\n"
+          "Surface Live Performance Host  |  v" OPENRIG_VERSION_STRING "\n"
           "The Sovereign Stage Engine for Keyboardists\n\n"
           "Built for one job: getting you through a live set without a single "
           "dropout, stuck note, or fumbled song switch.",
@@ -147,14 +147,14 @@ void MainComponent::showAboutDialog() {
 
 void MainComponent::showQuickStartDialog(bool isFirstRunPrompt) {
   juce::String title = isFirstRunPrompt
-                           ? "Welcome to Fanfare! (First-Run Setup)"
+                           ? "Welcome to Surface! (First-Run Setup)"
                            : "First Steps: Quick-Start Guide";
 
   juce::String body;
   if (isFirstRunPrompt) {
-    body << "It looks like this is your first time running Fanfare on this "
+    body << "It looks like this is your first time running Surface on this "
             "computer.\n\n"
-         << "Would you like Fanfare to scan your main VST3 folder now?\n"
+         << "Would you like Surface to scan your main VST3 folder now?\n"
          << "(" << FanfareConstants::getVst3Directory().getFullPathName()
          << ")\n\n";
   }
@@ -162,7 +162,7 @@ void MainComponent::showQuickStartDialog(bool isFirstRunPrompt) {
   body << "GETTING SOUND IN TWO STEPS:\n\n"
        << "1. Scan for VST3s\n"
        << "   Open Rig -> Scan for plugins (or click 'Scan VST3 Folder Now' "
-          "below) so Fanfare registers your installed instruments & effects. "
+          "below) so Surface registers your installed instruments & effects. "
           "Choose your ASIO audio driver & MIDI keyboard in Rig -> Audio & "
           "MIDI settings.\n\n"
        << "2. Add a VST to a Strip Slot\n"
@@ -226,7 +226,7 @@ void MainComponent::showConfigOverlay() {
   };
   a.getInfo = [this] {
     juce::String s;
-    s << "Fanfare v" << OPENRIG_VERSION_STRING
+    s << "Surface v" << OPENRIG_VERSION_STRING
       << "   |   Plugins: " << engine.getNumAvailablePlugins() << "\n";
     int ch = engine.getDefaultMidiChannel();
     s << "Global MIDI: " << (ch == 0 ? juce::String("Omni") : juce::String(ch))
@@ -507,6 +507,10 @@ bool MainComponent::keyPressed(const juce::KeyPress &key,
     if (loadBtn.onClick)
       loadBtn.onClick();
     return true;
+  } else if (key.getModifiers().isCommandDown() &&
+             (key.getKeyCode() == 'L' || key.getKeyCode() == 'l')) {
+    setLiveMode(!liveMode);
+    return true;
   } else if (key.getKeyCode() == juce::KeyPress::F1Key) {
     Fanfare::openHelpManual("#main-mixer");
     return true;
@@ -625,6 +629,10 @@ enum MenuIds {
   miViewContextBase = 100, // + ToolRail context index
   miCompact = 120,
   miCleanSlate,
+  miLiveMode,
+  miShowToolRail,
+  miShowSceneBar,
+  miShowStatusBar,
   miWidthBase = 130, // + preset index
   miThemeBase = 150, // + theme index
   miAudio = 200,
@@ -734,8 +742,8 @@ void MainComponent::confirmAndQuit() {
   juce::AlertWindow::showAsync(
       juce::MessageBoxOptions()
           .withIconType(juce::MessageBoxIconType::QuestionIcon)
-          .withTitle("Quit Fanfare")
-          .withMessage("Quit Fanfare? All plugins will be unloaded.")
+          .withTitle("Quit Surface")
+          .withMessage("Quit Surface? All plugins will be unloaded.")
           .withButton("Quit")
           .withButton("Cancel"),
       [](int result) {
@@ -763,7 +771,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
     m.addItem(menuItem(miLoadMap, "Load queue map..."));
     m.addItem(menuItem(miSaveMap, "Save queue map..."));
     m.addSeparator();
-    m.addItem(menuItem(miQuit, "Quit Fanfare..."));
+    m.addItem(menuItem(miQuit, "Quit Surface..."));
     break;
   case 1: { // View
     for (int i = 0; i < Fanfare::ToolRail::kNumContexts; ++i)
@@ -773,6 +781,12 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
     m.addSeparator();
     m.addItem(menuItem(miCompact, "Stage compact (collapse muted strips)", {},
                        autoCollapseToggle.getToggleState()));
+    m.addItem(menuItem(miLiveMode, "Live mode (hide tool rail + sidebar)",
+                       "Ctrl+L", liveMode));
+    m.addItem(menuItem(miShowToolRail, "Show tool rail", {},
+                       showToolRail && !liveMode));
+    m.addItem(menuItem(miShowSceneBar, "Show scene bar", {}, showSceneBar));
+    m.addItem(menuItem(miShowStatusBar, "Show status bar", {}, showStatusBar));
     m.addItem(menuItem(miCleanSlate, "Clean slate for this song", {},
                        freshBuildToggle.getToggleState()));
     juce::PopupMenu widths;
@@ -834,12 +848,49 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
     if (latestReleaseUrl.isNotEmpty())
       m.addItem(menuItem(miUpdate, "Get the new release..."));
     m.addSeparator();
-    m.addItem(menuItem(miAbout, "About Fanfare"));
+    m.addItem(menuItem(miAbout, "About Surface"));
     break;
   default:
     break;
   }
   return m;
+}
+
+void MainComponent::setLiveMode(bool on) {
+  if (liveMode == on)
+    return;
+  liveMode = on;
+  if (on) {
+    // Strip everything that isn't needed on stage: tool rail, sidebar, and any
+    // expanded empty strips.
+    setSidebarContext(-1);
+    autoCollapseToggle.setToggleState(true, juce::dontSendNotification);
+    updateStripCollapseStates();
+  }
+  resized();
+  repaint();
+  menuItemsChanged();
+}
+
+void MainComponent::loadPanelVisibility() {
+  auto &s = Fanfare::AppSettings::getInstance();
+  showToolRail = s.getBool("uiShowToolRail", true);
+  showSceneBar = s.getBool("uiShowSceneBar", true);
+  showStatusBar = s.getBool("uiShowStatusBar", true);
+}
+
+void MainComponent::savePanelVisibility() {
+  auto &s = Fanfare::AppSettings::getInstance();
+  s.setBool("uiShowToolRail", showToolRail);
+  s.setBool("uiShowSceneBar", showSceneBar);
+  s.setBool("uiShowStatusBar", showStatusBar);
+}
+
+void MainComponent::applyPanelVisibility() {
+  savePanelVisibility();
+  resized();
+  repaint();
+  menuItemsChanged();
 }
 
 void MainComponent::menuItemSelected(int id, int) {
@@ -896,6 +947,21 @@ void MainComponent::menuItemSelected(int id, int) {
     freshBuildToggle.setToggleState(!freshBuildToggle.getToggleState(),
                                     juce::dontSendNotification);
     click(freshBuildToggle);
+    break;
+  case miLiveMode:
+    setLiveMode(!liveMode);
+    break;
+  case miShowToolRail:
+    showToolRail = !showToolRail;
+    applyPanelVisibility();
+    break;
+  case miShowSceneBar:
+    showSceneBar = !showSceneBar;
+    applyPanelVisibility();
+    break;
+  case miShowStatusBar:
+    showStatusBar = !showStatusBar;
+    applyPanelVisibility();
     break;
   case miAudio:
     click(audioSettingsBtn);

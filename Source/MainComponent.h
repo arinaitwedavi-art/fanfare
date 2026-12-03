@@ -104,6 +104,21 @@ public:
   void showQuickStartDialog(bool isFirstRunPrompt = false);
   void showWelcomeModal();
   void onStartupSplashFinished();
+  // Live mode: hides the tool rail and sidebar and collapses empty strips so
+  // the rack owns the whole window during a gig.
+  bool liveMode = false;
+  void setLiveMode(bool on);
+  // View-menu panel toggles, persisted in ui_settings.json.
+  bool showToolRail = true;
+  bool showSceneBar = true;
+  bool showStatusBar = true;
+  void loadPanelVisibility();
+  void savePanelVisibility();
+  void applyPanelVisibility();
+  // Reopens the last song that was loaded/saved (ui_settings.json). Returns
+  // true when a load was started, so the caller can skip the welcome screen.
+  bool reopenLastSongOnStartup();
+  void rememberLastSong(const juce::File &file);
   void resetToNewSong();
   bool saveRigToFile(const juce::File &targetFile);
   void saveCurrentSong();

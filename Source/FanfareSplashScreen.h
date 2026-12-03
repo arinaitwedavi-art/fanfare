@@ -44,13 +44,67 @@ inline void drawBrandBadge(juce::Graphics& g, juce::Rectangle<float> box) {
     }
 }
 
+// "Surface" app mark: black rounded tile, live waveform, piano keys and three
+// accent bars. Coordinates mirror the 512x512 master SVG in Resources.
+inline void drawSurfaceIconBadge(juce::Graphics& g, juce::Rectangle<float> box) {
+    const float s = box.getWidth() / 512.0f;
+    const auto pt = [&](float x, float y) {
+        return juce::Point<float>(box.getX() + x * s, box.getY() + y * s);
+    };
+    const auto rc = [&](float x, float y, float w, float h) {
+        return juce::Rectangle<float>(box.getX() + x * s, box.getY() + y * s,
+                                      w * s, h * s);
+    };
+
+    g.setColour(juce::Colours::black);
+    g.fillRoundedRectangle(rc(16.0f, 16.0f, 480.0f, 480.0f), 108.0f * s);
+
+    juce::Path wave;
+    wave.startNewSubPath(pt(96.0f, 160.0f));
+    wave.lineTo(pt(128.0f, 160.0f));
+    wave.lineTo(pt(144.0f, 122.0f));
+    wave.lineTo(pt(164.0f, 198.0f));
+    wave.lineTo(pt(184.0f, 140.0f));
+    wave.lineTo(pt(204.0f, 180.0f));
+    wave.lineTo(pt(224.0f, 160.0f));
+    wave.lineTo(pt(416.0f, 160.0f));
+    g.setColour(juce::Colour(0xFF3CC8FF));
+    g.strokePath(wave, juce::PathStrokeType(10.0f * s,
+                                            juce::PathStrokeType::curved,
+                                            juce::PathStrokeType::rounded));
+
+    g.setColour(juce::Colour(0xFFFFB020));
+    g.fillRoundedRectangle(rc(352.0f, 104.0f, 64.0f, 26.0f), 8.0f * s);
+
+    for (int i = 0; i < 5; ++i) {
+        const auto key = rc(96.0f + 64.0f * (float)i, 240.0f, 64.0f, 176.0f);
+        g.setColour(juce::Colours::white);
+        g.fillRoundedRectangle(key, 6.0f * s);
+        g.setColour(juce::Colours::black);
+        g.drawRoundedRectangle(key, 6.0f * s, 4.0f * s);
+    }
+
+    g.setColour(juce::Colours::black);
+    g.fillRoundedRectangle(rc(142.0f, 240.0f, 36.0f, 104.0f), 4.0f * s);
+    g.fillRoundedRectangle(rc(206.0f, 240.0f, 36.0f, 104.0f), 4.0f * s);
+    g.fillRoundedRectangle(rc(334.0f, 240.0f, 36.0f, 104.0f), 4.0f * s);
+
+    g.setColour(juce::Colour(0xFFFF4D6D));
+    g.fillRoundedRectangle(rc(104.0f, 388.0f, 48.0f, 8.0f), 4.0f * s);
+    g.setColour(juce::Colour(0xFFFFB020));
+    g.fillRoundedRectangle(rc(232.0f, 388.0f, 48.0f, 8.0f), 4.0f * s);
+    g.setColour(juce::Colour(0xFF3CC8FF));
+    g.fillRoundedRectangle(rc(360.0f, 388.0f, 48.0f, 8.0f), 4.0f * s);
+}
+
 inline const juce::Image& getAppIconImage() {
     static const juce::Image icon = []() {
         constexpr int kSize = 256;
         juce::Image img(juce::Image::ARGB, kSize, kSize, true);
         juce::Graphics g(img);
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        drawBrandBadge(g, juce::Rectangle<float>(4.0f, 4.0f, kSize - 8.0f, kSize - 8.0f));
+        drawSurfaceIconBadge(
+            g, juce::Rectangle<float>(3.0f, 3.0f, kSize - 6.0f, kSize - 6.0f));
         return img;
     }();
     return icon;
@@ -131,13 +185,13 @@ public:
         g.setColour(juce::Colour(0xFF151618));
         g.fillRect(leftCol);
 
-        // Fanfare f+clef brand badge
-        drawBrandBadge(g, {34.0f, 104.0f, 54.0f, 54.0f});
+        // Surface brand badge
+        drawSurfaceIconBadge(g, {34.0f, 104.0f, 54.0f, 54.0f});
 
         // Product name
         g.setColour(juce::Colour(0xFFF3F4F6));
         g.setFont(BoutiqueLookAndFeel::uiFont(29.0f, true));
-        g.drawText("Fanfare", 34, 174, 168, 34, juce::Justification::centredLeft, false);
+        g.drawText("Surface", 34, 174, 168, 34, juce::Justification::centredLeft, false);
 
         // Version string in JetBrains Mono
         g.setColour(juce::Colour(0xFF8A8E96));

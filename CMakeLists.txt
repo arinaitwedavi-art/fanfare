@@ -59,15 +59,15 @@ add_subdirectory(${JUCE_ROOT} JUCE)
 
 # Standalone GUI application target.
 juce_add_gui_app(Fanfare
-    PRODUCT_NAME                      "Fanfare"
-    COMPANY_NAME                      "Fanfare"
-    BUNDLE_ID                         "com.fanfare.app"
-    ICON_BIG                          "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Fanfare_Icon.png"
-    ICON_SMALL                        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Fanfare_Icon.png"
+    PRODUCT_NAME                      "Surface"
+    COMPANY_NAME                      "Surface"
+    BUNDLE_ID                         "com.surface.app"
+    ICON_BIG                          "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Surface_Icon.png"
+    ICON_SMALL                        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Surface_Icon.png"
     MICROPHONE_PERMISSION_ENABLED     TRUE
-    MICROPHONE_PERMISSION_TEXT        "Fanfare uses audio inputs for live instruments and monitor routing."
+    MICROPHONE_PERMISSION_TEXT        "Surface uses audio inputs for live instruments and monitor routing."
     LOCAL_NETWORK_PERMISSION_ENABLED  TRUE
-    LOCAL_NETWORK_PERMISSION_TEXT     "Fanfare hosts a local Stage HUD web server for tablet remote control."
+    LOCAL_NETWORK_PERMISSION_TEXT     "Surface hosts a local Stage HUD web server for tablet remote control."
     PLIST_TO_MERGE                    "<plist><dict><key>NSHighResolutionCapable</key><true/></dict></plist>"
 )
 
@@ -200,7 +200,7 @@ if(WIN32)
     endif()
 
     add_custom_command(TARGET Fanfare POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Fanfare>" "${CMAKE_CURRENT_SOURCE_DIR}/Fanfare.exe"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Fanfare>" "${CMAKE_CURRENT_SOURCE_DIR}/Surface.exe"
     )
     add_custom_command(TARGET selftest POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:selftest>" "${CMAKE_CURRENT_BINARY_DIR}/selftest.exe"

@@ -2194,14 +2194,15 @@ public:
   // Apply CC values to mapped parameters (call in processBlock)
   void applyCCMappings(const juce::MidiBuffer &midiMessages,
                        bool (&consumedParamCCs)[128]) {
-    juce::SpinLock::ScopedTryLockType lock(ccMappingLock);
-    if (!lock.isLocked())
-      return;
+    // Faders, mute and swap only touch atomics, so process them before taking
+    // the mapping lock. Previously one try-lock guarded everything and returned
+    // early, so a CC that arrived while the UI edited a mapping was dropped.
     for (const auto &meta : midiMessages) {
       auto msg = meta.getMessage();
-      if (msg.isController()) {
-        int ccNum = msg.getControllerNumber();
-        int ccVal = msg.getControllerValue();
+      if (!msg.isController())
+        continue;
+      int ccNum = msg.getControllerNumber();
+      int ccVal = msg.getControllerValue();
 
         // FOH Level Control
         if (fohCC.load() >= 0 && ccNum == fohCC.load()) {
@@ -2244,6 +2245,16 @@ public:
             }
           }
         }
+    }
+
+    juce::SpinLock::ScopedTryLockType lock(ccMappingLock);
+    if (!lock.isLocked())
+      return;
+    for (const auto &meta : midiMessages) {
+      auto msg = meta.getMessage();
+      if (msg.isController()) {
+        int ccNum = msg.getControllerNumber();
+        int ccVal = msg.getControllerValue();
 
         // Handle CC-to-Parameter mappings (VST3/AU plugins AND built-in synths/organs/EPs)
         auto it = ccParameterMappings.find(ccNum);

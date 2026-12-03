@@ -195,6 +195,14 @@ public:
         auto parentDir = logFile.getParentDirectory();
         if (!parentDir.exists())
             parentDir.createDirectory();
+        // Keep the diagnostics file bounded: once it passes ~2 MB, rotate it so
+        // a long session can't grow it without limit (seen at 29 MB).
+        constexpr juce::int64 kMaxLogBytes = 2 * 1024 * 1024;
+        if (logFile.existsAsFile() && logFile.getSize() > kMaxLogBytes) {
+            auto old = logFile.getSiblingFile(logFile.getFileName() + ".1");
+            old.deleteFile();
+            logFile.moveFileTo(old);
+        }
         logFile.appendText(batch);
     }
 

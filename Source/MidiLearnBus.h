@@ -22,6 +22,10 @@ public:
         juce::String paramId;
         int parameterIndex = -1;
 
+        // Optional learn filter: -1 = accept any MIDI channel, 1..16 = only that
+        // channel. Stops a CC from another controller/zone binding by accident.
+        int channelFilter = -1;
+
         // Optional per-target callback (alternative to Component-owner pattern)
         std::function<void(int cc)> onBind;
     };
@@ -84,11 +88,22 @@ public:
     }
 
     bool handleMidiCC(int ccNum, int ccVal, int channel) {
-        if (!isArmedFlag.load())
+        if (!isArmedFlag.load()) {
+            // Keep the "last CC seen" readout fresh even when not learning, so
+            // the LAST CC button can fill in a CC the user just moved.
+            juce::SpinLock::ScopedLockType lock(learnLock);
+            lastCap = { ccNum, ccVal,
+                        juce::Time::getCurrentTime().toMilliseconds(), {} };
             return false;
+        }
 
         juce::SpinLock::ScopedLockType lock(learnLock);
         if (!isArmedFlag.load())
+            return false;
+
+        // Ignore CCs from channels the user isn't learning from.
+        if (currentTarget.channelFilter > 0 &&
+            channel != currentTarget.channelFilter)
             return false;
 
         lastCap = { ccNum, ccVal, juce::Time::getCurrentTime().toMilliseconds(),

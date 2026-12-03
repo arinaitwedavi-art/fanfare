@@ -3,11 +3,15 @@
 #include "MainComponent.h"
 #include "Version.h"
 #include <JuceHeader.h>
+#include <chrono>
+#include <thread>
 
 #ifdef _WIN32
 #define NOMINMAX
 #include <Windows.h>
+#include <dwmapi.h>
 #pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "dwmapi.lib")
 #else
 #include <csignal>
 #if JUCE_MAC
@@ -19,9 +23,9 @@ class FanfareApplication : public juce::JUCEApplication {
 public:
   FanfareApplication() {}
 
-  const juce::String getApplicationName() override { return "Fanfare"; }
+  const juce::String getApplicationName() override { return "Surface"; }
   const juce::String getApplicationVersion() override { return OPENRIG_VERSION_STRING; }
-  bool moreThanOneInstanceAllowed() override { return true; }
+  bool moreThanOneInstanceAllowed() override { return false; }
 
   void initialise(const juce::String &commandLine) override {
     juce::ignoreUnused(commandLine);
@@ -71,9 +75,16 @@ public:
   }
 
   void shutdown() override {
-    LOG_INFO("Fanfare shutting down cleanly. Flushing log and terminating process...");
+    LOG_INFO("Surface shutting down cleanly. Flushing log...");
     FanfareLog::flushLog();
     splashScreen = nullptr;
+    if (mainWindow != nullptr) {
+      // Take the OS window off the desktop before the process disappears.
+      // Killing a live HWND leaves Windows painting an unpainted white frame
+      // for a moment (the "white flash" on exit).
+      mainWindow->setVisible(false);
+      mainWindow->removeFromDesktop();
+    }
     mainWindow = nullptr;
     // Clear cached SVG Drawables BEFORE JUCE tears down CoreTextTypeface static registry
     // (prevents static-destruction-order SIGABRT / "Fanfare Quit Unexpectedly" on macOS exit).
@@ -82,7 +93,12 @@ public:
 
 #ifdef _WIN32
     timeEndPeriod(1);
-    TerminateProcess(GetCurrentProcess(), 0);
+    // Return normally so JUCE destroys its peers cleanly. A detached watchdog
+    // still guarantees the process exits if a plugin wedges teardown.
+    std::thread([] {
+      std::this_thread::sleep_for(std::chrono::seconds(4));
+      TerminateProcess(GetCurrentProcess(), 0);
+    }).detach();
 #elif JUCE_MAC
     if (hasMacPowerAssertion) {
       IOPMAssertionRelease(macPowerAssertionId);
@@ -92,7 +108,14 @@ public:
   }
 
   void systemRequestedQuit() override { quit(); }
-  void anotherInstanceStarted(const juce::String &commandLine) override { juce::ignoreUnused(commandLine); }
+
+  void anotherInstanceStarted(const juce::String &commandLine) override {
+    juce::ignoreUnused(commandLine);
+    if (mainWindow != nullptr) {
+      mainWindow->setVisible(true);
+      mainWindow->toFront(true);
+    }
+  }
 
   class MainWindow : public juce::DocumentWindow {
   public:
@@ -110,15 +133,15 @@ public:
       setFullScreen(true);
 #else
       setResizable(true, true);
-      setResizeLimits(960, 560, 16384, 16384);
+      setResizeLimits(760, 520, 16384, 16384);
 
       const auto *display =
           juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
       const juce::Rectangle<int> workArea =
           display != nullptr ? display->userArea : getParentMonitorArea();
 
-      const int maxClientW = juce::jmax(960, workArea.getWidth() - 16);
-      const int maxClientH = juce::jmax(560, workArea.getHeight() - 48);
+      const int maxClientW = juce::jmax(760, workArea.getWidth() - 16);
+      const int maxClientH = juce::jmax(520, workArea.getHeight() - 48);
       int initW = juce::jmin(getWidth(), maxClientW);
       int initH = juce::jmin(getHeight(), maxClientH);
 
@@ -133,7 +156,7 @@ public:
               v.getProperty("windowBounds", "").toString().trim();
           if (savedBounds.isNotEmpty()) {
             auto r = juce::Rectangle<int>::fromString(savedBounds);
-            if (r.getWidth() >= 960 && r.getHeight() >= 560) {
+            if (r.getWidth() >= 760 && r.getHeight() >= 520) {
               setBoundsConstrained(r);
               restoredSavedBounds = true;
             }
@@ -151,6 +174,12 @@ public:
       setVisible(true);
       if (auto *peer = getPeer())
         peer->setIcon(Fanfare::getAppIconImage());
+
+#ifdef _WIN32
+      // A light 1px DWM frame around a dark window is the "white line" that
+      // shows up when the app is maximised. Paint it with the app background.
+      applyDarkWindowFrame();
+#endif
 
 #if !(JUCE_IOS || JUCE_ANDROID)
       if (wantMaximised) {
@@ -171,6 +200,24 @@ public:
     void closeButtonPressed() override {
       saveWindowBoundsToSettings();
       JUCEApplication::getInstance()->systemRequestedQuit();
+    }
+
+    void applyDarkWindowFrame() {
+#ifdef _WIN32
+      if (auto *peer = getPeer()) {
+        if (HWND hwnd = static_cast<HWND>(peer->getNativeHandle())) {
+          const BOOL dark = TRUE;
+          DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/,
+                                &dark, sizeof(dark));
+          const COLORREF border = RGB(0x15, 0x16, 0x18);
+          DwmSetWindowAttribute(hwnd, 34 /*DWMWA_BORDER_COLOR*/, &border,
+                                sizeof(border));
+          const COLORREF caption = RGB(0x15, 0x16, 0x18);
+          DwmSetWindowAttribute(hwnd, 35 /*DWMWA_CAPTION_COLOR*/, &caption,
+                                sizeof(caption));
+        }
+      }
+#endif
     }
 
     void clampNativeFrameToWorkArea() {

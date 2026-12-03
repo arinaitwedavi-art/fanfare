@@ -835,12 +835,24 @@ void processAudio(const float *const *inputData, int numInputs,
       }
 
       // Route IEM to configured outputs (default: 3+4)
-      if (iemOff >= 0 && iemOff < numOutputs && outputData[iemOff] != nullptr) {
+      const bool iemRouted =
+          iemOff >= 0 && iemOff < numOutputs && outputData[iemOff] != nullptr;
+      if (iemRouted) {
         juce::FloatVectorOperations::copy(outputData[iemOff],
                                           iemBus.getReadPointer(0), numSamples);
         if (iemOff + 1 < numOutputs && outputData[iemOff + 1] != nullptr)
           juce::FloatVectorOperations::copy(outputData[iemOff + 1],
                                             iemBus.getReadPointer(1), numSamples);
+      } else if (numOutputs >= 1 && outputData[0] != nullptr) {
+        // No separate IEM pair on this interface: fold the IEM mix (including
+        // the click) into FOH instead of dropping it silently.
+        juce::FloatVectorOperations::add(outputData[0],
+                                         iemBus.getReadPointer(0), numSamples);
+        if (numOutputs >= 2 && outputData[1] != nullptr &&
+            iemBus.getNumChannels() > 1)
+          juce::FloatVectorOperations::add(outputData[1],
+                                           iemBus.getReadPointer(1),
+                                           numSamples);
       }
 
       // Route Direct Hardware Outputs from individual slots
@@ -1038,6 +1050,9 @@ bool findPrimaryPluginDescription(const juce::String &path,
                                   juce::PluginDescription &outDesc,
                                   juce::String &outError);
 void clearAllRacks();
+// Unloads every plugin in one channel strip (and its built-in slots), keeping
+// the strip name/colour. Safe to call from the message thread.
+void clearSlotChain(int slotIdx);
 bool isCurrentRigFreshBuild() const { return currentRigFreshBuild.load(); }
   
 void setCurrentRigFreshBuild(bool fresh) { currentRigFreshBuild.store(fresh); }
