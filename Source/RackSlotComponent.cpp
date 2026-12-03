@@ -6,6 +6,10 @@
 #include "MainComponent.h"
 
 namespace {
+// Surface channel face: fader, name, meter and M/S only. Everything else lives
+// in the right-click channel menu. Flip to false to restore the old dense strip.
+static constexpr bool kCleanChannelFace = true;
+
 juce::String midiNoteName(double v) {
   static const char *names[] = {"C",  "C#", "D",  "D#", "E",  "F",
                                 "F#", "G",  "G#", "A",  "A#", "B"};
@@ -634,7 +638,7 @@ RackSlotComponent::RackSlotComponent(RackSlot &s, int index, juce::LookAndFeel &
   }
 
   addAndMakeVisible(bypassButton);
-  bypassButton.setButtonText("MUTE");
+  bypassButton.setButtonText("M");
   Fanfare::setButtonRole(bypassButton, Fanfare::ButtonRole::Mute);
   bypassButton.setTooltip("Mute this strip (hold to learn a mute CC)");
   bypassButton.setClickingTogglesState(true);
@@ -650,6 +654,18 @@ RackSlotComponent::RackSlotComponent(RackSlot &s, int index, juce::LookAndFeel &
       onBypassChanged(m);
   };
   bypassButton.addMouseListener(&longPressListener, false);
+
+  addChildComponent(soloButton);
+  soloButton.setButtonText("S");
+  Fanfare::setButtonRole(soloButton, Fanfare::ButtonRole::Foh);
+  soloButton.setTooltip("Solo: silence every other channel");
+  soloButton.setClickingTogglesState(true);
+  soloButton.onClick = [this] {
+    const bool s = soloButton.getToggleState();
+    slot.setSoloed(s);
+    if (onSoloChanged)
+      onSoloChanged(s);
+  };
 
   addChildComponent(expandBtn);
   expandBtn.setButtonText("+");
@@ -1371,7 +1387,24 @@ void RackSlotComponent::paint(juce::Graphics &g) {
   g.setColour(stripBorder);
   g.drawRoundedRectangle(bounds, 3.0f, (t.isStudio() && isFocused) ? 1.5f : 1.0f);
 
-  if (t.isStudio()) {
+  if (t.isStudio() && kCleanChannelFace) {
+    // --- SURFACE CLEAN FACE ---
+    // Name, fader, meter and M/S. Everything else is in the channel menu.
+    auto face = getLocalBounds().toFloat().reduced(0.5f);
+    auto nameArea = face.removeFromTop(26.0f);
+    // Colour dot so a picked channel colour is still visible.
+    if (hasDistinctColor) {
+      g.setColour(categoryCol);
+      g.fillEllipse(nameArea.getX() + 7.0f, nameArea.getCentreY() - 3.0f, 6.0f, 6.0f);
+    }
+    juce::String title = slot.getName();
+    if (title.isEmpty()) title = isReturn ? "Aux Return" : "Channel " + juce::String(slotIndex + 1);
+    g.setColour(slot.isBypassed() ? t.textFaint : t.text);
+    g.setFont(BoutiqueLookAndFeel::uiFont(12.0f, true));
+    g.drawFittedText(title, (int)nameArea.getX() + 17, (int)nameArea.getY(),
+                     (int)nameArea.getWidth() - 17, (int)nameArea.getHeight(),
+                     juce::Justification::centredLeft, 1, 0.72f);
+  } else if (t.isStudio()) {
     // --- STUDIO "AFTER" LAYOUT ---
     // 1. Stack Head: summary badge + layer count
     if (!studioStackHeadBounds.isEmpty()) {
@@ -1740,6 +1773,7 @@ void RackSlotComponent::resized() {
     inputSelector.setVisible(false);
     outputSelector.setVisible(false);
     bypassButton.setVisible(false);
+    soloButton.setVisible(false);
     fohRoutingBtn.setVisible(false);
     iemRoutingBtn.setVisible(false);
     ccButton.setVisible(false);
@@ -1856,6 +1890,81 @@ void RackSlotComponent::resized() {
   bounds.removeFromTop(5); // clear 3px top tape + bevel
 
   if (studio) {
+    if (kCleanChannelFace) {
+      // --- SURFACE CLEAN FACE ---
+      // Hide everything that used to be on the strip; all of it is reachable
+      // from the right-click channel menu.
+      for (int i = 0; i < 3; ++i) {
+        slotBtns[i].setVisible(false);
+        editGuiBtns[i].setVisible(false);
+      }
+      inputSelector.setVisible(false);
+      outputSelector.setVisible(false);
+      fohRoutingBtn.setVisible(false);
+      iemRoutingBtn.setVisible(false);
+      ccButton.setVisible(false);
+      noteRangeButton.setVisible(false);
+      noteRangeLabel.setVisible(false);
+      customizeButton.setVisible(false);
+      arpButton.setVisible(false);
+      samplerButton.setVisible(false);
+      mp3Button.setVisible(false);
+      synthButton.setVisible(false);
+      saveStripBtn.setVisible(false);
+      loadStripBtn.setVisible(false);
+      linkButton.setVisible(false);
+      iemSlider.setVisible(false);
+      iemOffsetKnob.setVisible(false);
+      layerTrimSlider.setVisible(false);
+      layerChangeLinkBtn.setVisible(false);
+      keyboardRangeBtn.setVisible(false);
+      changeInstBtn.setVisible(false);
+      editLayerGuiBtn.setVisible(false);
+      faderTargetBtn.setVisible(false);
+      studioStackHeadBounds = {};
+      studioInChipBounds = {};
+      studioOutChipBounds = {};
+      studioStackBounds = {};
+      studioSelRangeBounds = {};
+      studioRangeBarBounds = {};
+      for (int i = 0; i < RackSlot::kMaxChainSlots; ++i) {
+        studioLayerRowBounds[i] = {};
+        studioLayerEditBounds[i] = {};
+        studioLayerEnableBounds[i] = {};
+      }
+
+      bypassButton.setVisible(true);
+      soloButton.setVisible(true);
+      channelSlider.setVisible(true);
+      midiLed.setVisible(true);
+      stripMenuBtn.setVisible(true);
+      collapseBtn.setVisible(!isReturn);
+
+      auto inner = getLocalBounds().reduced(6, 5);
+      auto nameRow = inner.removeFromTop(24);
+      if (!isReturn)
+        collapseBtn.setBounds(nameRow.removeFromLeft(18));
+      stripMenuBtn.setBounds(nameRow.removeFromRight(20));
+      studioPlateBounds = nameRow;
+      midiLed.setBounds(nameRow.getRight() - 14, nameRow.getCentreY() - 4, 8, 8);
+      inner.removeFromTop(2);
+
+      auto msRow = inner.removeFromBottom(24);
+      bypassButton.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(1, 2));
+      soloButton.setBounds(msRow.reduced(1, 2));
+      inner.removeFromBottom(4);
+
+      auto faderBox = inner.reduced(0, 2);
+      int meterW = 10;
+      int faderW = 26;
+      int pairW = faderW + 6 + meterW;
+      int pairX = faderBox.getCentreX() - pairW / 2;
+      channelSlider.setBounds(pairX, faderBox.getY(), faderW, faderBox.getHeight());
+      cachedMeterArea = juce::Rectangle<int>(pairX + faderW + 6, faderBox.getY() + 2,
+                                             meterW, juce::jmax(16, faderBox.getHeight() - 4));
+      return;
+    }
+
     auto inner = bounds.reduced(4, 0);
 
     // 1. Stack Head (22px)
@@ -2533,16 +2642,22 @@ void RackSlotComponent::showStripActionsMenu() {
                                ? slot.getName()
                                : ("Strip " + juce::String(slotIndex + 1));
   menu.addSectionHeader(hdr);
+  menu.addSectionHeader("Channel");
+  for (int i = 0; i < 3; ++i) {
+    const juce::String layer = getLayerDisplayName(i);
+    menu.addItem(20 + i, layer.isEmpty() ? ("Load plugin into slot " + juce::String(i + 1))
+                                         : ("Change " + layer + "..."));
+  }
+  menu.addItem(30, "Channel setup (input, output, routing)...");
+  menu.addItem(31, "MIDI learn (CC)...");
+  if (!isMonitorIn)
+    menu.addItem(32, "Note range / key split...");
+  menu.addSeparator();
   // Note range (KEY), DYN and CC now have their own buttons in the strip's
   // control row, so the menu carries the buried tools only, grouped:
   if (!isMonitorIn) {
     menu.addSectionHeader("Performance");
     menu.addItem(3, "MIDI effects (Arp / Harmonizer)...");
-    menu.addItem(4, "8-pad sampler...");
-    menu.addItem(5, "Hairspray Polysynth...");
-    menu.addItem(12, "Poloshirt FM...");
-    menu.addItem(13, "Doo-B organ...");
-    menu.addItem(14, "HotelBar e-piano...");
     if (kMp3DecksEnabled)
       menu.addItem(6, "MP3 playlist deck...");
     menu.addSeparator();
@@ -2581,6 +2696,12 @@ void RackSlotComponent::showStripActionsMenu() {
           case 12: if (safe->onShowFm) safe->onShowFm(); break;
           case 13: if (safe->onShowB3) safe->onShowB3(); break;
           case 14: if (safe->onShowEp) safe->onShowEp(); break;
+          case 20: case 21: case 22:
+            if (safe->onShowPluginMenu) safe->onShowPluginMenu(r - 20);
+            break;
+          case 30: safe->showChannelSetupDrawer(safe.get()); break;
+          case 31: if (safe->onShowCCDialog) safe->onShowCCDialog(0); break;
+          case 32: if (safe->onShowNoteRangeDialog) safe->onShowNoteRangeDialog(); break;
           default: break;
         }
       });

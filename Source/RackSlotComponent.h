@@ -59,6 +59,7 @@ public:
   bool isUnusedEmptyStrip() const;
   std::function<void(bool)> onCollapseChanged;
   std::function<void(bool)> onBypassChanged;
+  std::function<void(bool)> onSoloChanged;
 
   // Studio focus & inline layer stack selection
   void setFocused(bool shouldFocus);
@@ -135,6 +136,7 @@ private:
   juce::TextButton slotBtns[3];
   juce::TextButton editGuiBtns[3];
   juce::TextButton bypassButton;
+  juce::TextButton soloButton;
   juce::TextButton ccButton;
   juce::TextButton noteRangeButton;
   juce::TextButton customizeButton;

@@ -1415,6 +1415,12 @@ public:
   }
   bool isBypassed() const { return bypassed.load(); }
 
+  // Solo is evaluated by the engine: when any channel is soloed, every other
+  // channel is silenced. It is independent of mute, so un-soloing restores
+  // whatever the mute state was.
+  void setSoloed(bool shouldSolo) { soloed.store(shouldSolo, std::memory_order_relaxed); }
+  bool isSoloed() const { return soloed.load(std::memory_order_relaxed); }
+
   // CC to Level mapping
   void mapCCToLevel(int ccNum) {
     levelCC = ccNum;
@@ -2404,6 +2410,7 @@ private:
   std::atomic<bool> fohEnabled{true};
   std::atomic<bool> iemEnabled{true};
   std::atomic<bool> bypassed{false};
+  std::atomic<bool> soloed{false};
   std::atomic<bool> unbypassPanicPending{false};
   std::atomic<bool> pendingBypassReset{false};
   std::atomic<bool> pendingChainSynthReset[3]{false, false, false};

@@ -421,6 +421,12 @@ void processAudio(const float *const *inputData, int numInputs,
         ++numDspCandidates;
     }
 
+    // Solo: if any channel is soloed, only soloed channels reach the buses.
+    bool anySolo = false;
+    for (int i = 0; i < numActiveSlots; ++i)
+      if (slots[i]->isSoloed() && !slots[i]->isBypassed())
+        anySolo = true;
+
 #ifdef _WIN32
     const int maxHelpers = activeDspHelperLimit.load(std::memory_order_relaxed);
 #else
@@ -448,6 +454,9 @@ void processAudio(const float *const *inputData, int numInputs,
       aux2Bus.clear(0, numSamples);
       for (int i = 0; i < numActiveSlots; ++i) {
         executeSlotDsp(i, inputData, numInputs, false, numSamples);
+
+        if (anySolo && !slots[i]->isSoloed())
+          continue;
 
         int target = slots[i]->getOutputTarget();
         if (slots[i]->isSubgroupTarget() && target < numActiveSlots && target > i) {
@@ -559,6 +568,8 @@ void processAudio(const float *const *inputData, int numInputs,
         aux1Bus.clear(0, numSamples);
         aux2Bus.clear(0, numSamples);
         for (int i = 0; i < numActiveSlots; ++i) {
+          if (anySolo && !slots[i]->isSoloed())
+            continue;
           int target = slots[i]->getOutputTarget();
           if (slots[i]->isSubgroupTarget() && target < numActiveSlots && target > i) {
             slots[i]->sumToSubgroup(scratchBuffers[i], scratchBuffers[target], aux1Bus, aux2Bus, numSamples);
@@ -578,6 +589,8 @@ void processAudio(const float *const *inputData, int numInputs,
 
         // Step 3: Sum to buses (subgroup targets sum to FOH only to avoid IEM double-feeding)
         for (int i = 0; i < numActiveSlots; ++i) {
+          if (anySolo && !slots[i]->isSoloed())
+            continue;
           int target = slots[i]->getOutputTarget();
           if (slots[i]->isSubgroupTarget() && target < numActiveSlots && target > i)
             continue;
