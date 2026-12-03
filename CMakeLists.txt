@@ -201,10 +201,27 @@ juce_add_gui_app(SurfaceNext
     MICROPHONE_PERMISSION_ENABLED     TRUE
     MICROPHONE_PERMISSION_TEXT        "Surface uses audio inputs for live instruments."
 )
-target_sources(SurfaceNext PRIVATE SourceNext/NextApp.cpp)
+target_sources(SurfaceNext PRIVATE
+    SourceNext/NextApp.cpp
+    Source/FanfareEngine.cpp
+    Source/RigSerializer.cpp
+    Source/RigBuilder.cpp
+    Source/RigTransitioner.cpp
+    Source/AssetLoader.cpp
+    Source/NamEngine.cpp
+    Source/Synth/Fm/FmSupport.cpp
+    Source/Synth/Fm/msfa/sin.cc
+    Source/Synth/Fm/msfa/exp2.cc
+    Source/Synth/Fm/msfa/freqlut.cc
+    Source/Synth/Fm/msfa/env.cc
+    Source/Synth/Fm/msfa/pitchenv.cc
+    Source/Synth/Fm/msfa/lfo.cc
+    Source/Synth/Fm/msfa/fm_op_kernel.cc
+    Source/Synth/Fm/msfa/fm_core.cc
+)
 target_include_directories(SurfaceNext PRIVATE ${FANFARE_INCLUDE_DIRS})
 target_compile_definitions(SurfaceNext PUBLIC ${FANFARE_COMPILE_DEFS})
-target_link_libraries(SurfaceNext PRIVATE ${FANFARE_LINK_LIBS})
+target_link_libraries(SurfaceNext PRIVATE ${FANFARE_LINK_LIBS} nam_core)
 
 if(WIN32)
     set_property(TARGET Fanfare PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")

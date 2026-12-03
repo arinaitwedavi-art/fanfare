@@ -6,6 +6,7 @@
 */
 #include <JuceHeader.h>
 #include "Version.h"
+#include "FanfareEngine.h"
 
 namespace surface {
 
@@ -38,7 +39,9 @@ public:
   }
 };
 
-class SurfaceComponent : public juce::Component {
+class SurfaceComponent : public juce::Component,
+                         private juce::AudioIODeviceCallback,
+                         private juce::MidiInputCallback {
 public:
   SurfaceComponent() {
     setOpaque(true);
@@ -56,6 +59,19 @@ public:
       tabs.add(b);
     }
     selectTab(0);
+
+    // Audio + MIDI: the engine runs inside the audio callback. A plugin is
+    // loaded in the next commit; for now this proves the device/engine path.
+    deviceManager.initialise(2, 2, nullptr, true);
+    deviceManager.addAudioCallback(this);
+    deviceManager.addMidiInputDeviceCallback({}, this);
+    repaint();
+  }
+
+  ~SurfaceComponent() override {
+    deviceManager.removeMidiInputDeviceCallback({}, this);
+    deviceManager.removeAudioCallback(this);
+    engine.releaseAllPlugins();
   }
 
   void paint(juce::Graphics &g) override {
@@ -146,7 +162,13 @@ public:
     g.fillRect(status.getX(), status.getY(), status.getWidth(), 1);
     g.setColour(kDim);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
-    g.drawText("● MIDI activity    Audio: ASIO · Focusrite    Latency 6.4 ms",
+    juce::String audioText = "Audio: no device";
+    if (auto *d = deviceManager.getCurrentAudioDevice()) {
+      audioText = "Audio: " + d->getTypeName() + " · " + d->getName() +
+                  " · " + juce::String(d->getCurrentSampleRate(), 0) + " Hz · " +
+                  juce::String(d->getCurrentBufferSizeSamples()) + " smp";
+    }
+    g.drawText("● MIDI activity    " + audioText,
                status.reduced(28, 0), juce::Justification::centredLeft);
     g.drawText("21:14", status.reduced(28, 0), juce::Justification::centredRight);
   }
@@ -165,6 +187,27 @@ public:
   }
 
 private:
+  // ---- audio / MIDI ----
+  void audioDeviceAboutToStart(juce::AudioIODevice *device) override {
+    midiCollector.reset(device->getCurrentSampleRate());
+    engine.prepareToPlay(device->getCurrentBufferSizeSamples(),
+                         device->getCurrentSampleRate());
+  }
+  void audioDeviceStopped() override {}
+  void audioDeviceIOCallbackWithContext(
+      const float *const *inputChannelData, int numInputChannels,
+      float *const *outputChannelData, int numOutputChannels, int numSamples,
+      const juce::AudioIODeviceCallbackContext &) override {
+    incomingMidi.clear();
+    midiCollector.removeNextBlockOfMessages(incomingMidi, numSamples);
+    engine.processAudio(inputChannelData, numInputChannels, outputChannelData,
+                        numOutputChannels, numSamples, incomingMidi);
+  }
+  void handleIncomingMidiMessage(juce::MidiInput *,
+                                 const juce::MidiMessage &message) override {
+    midiCollector.handleIncomingMidiMessage(nullptr, message);
+  }
+
   void selectTab(int index) {
     active = index;
     for (int i = 0; i < tabs.size(); ++i) {
@@ -178,6 +221,10 @@ private:
   }
 
   static constexpr const char *kTabs[4] = {"Wiring", "Mix", "Visual", "Settings"};
+  juce::AudioDeviceManager deviceManager;
+  FanfareEngine engine;
+  juce::MidiMessageCollector midiCollector;
+  juce::MidiBuffer incomingMidi;
   juce::OwnedArray<juce::TextButton> tabs;
   juce::TextButton panic;
   int active = 0;
