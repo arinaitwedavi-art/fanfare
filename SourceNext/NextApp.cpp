@@ -165,6 +165,7 @@ public:
     g.setColour(kLine);
     g.drawRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f, 1.0f);
 
+    if (active == 0) {
     auto card = [&](juce::Rectangle<int> r, const juce::String &title,
                     const juce::String &subtitle, const juce::String &kind) {
       g.setColour(kPanel2);
@@ -230,6 +231,93 @@ public:
     g.drawText("Scan VST3, pick a plugin, Load. Drag a cable to disconnect.",
                page.reduced(48, 24).removeFromBottom(22),
                juce::Justification::centredLeft);
+    } else if (active == 1) {
+      const juce::String names[4] = {"Master", "Plugin", "Audio In", "Click"};
+      const float levels[4] = {
+        0.80f,
+        engine.getSlot(0) ? engine.getSlot(0)->getFohLevel() : 0.0f,
+        0.50f, 0.70f };
+      const juce::Colour cols[4][3] = {
+        { juce::Colour(0xff155a66), juce::Colour(0xff2f8fa3), juce::Colour(0xff63c4d6) },
+        { juce::Colour(0xff6b4318), juce::Colour(0xffc98a4a), juce::Colour(0xffe8b77e) },
+        { juce::Colour(0xff4a3a2a), juce::Colour(0xff9a7b5a), juce::Colour(0xffc9ad8a) },
+        { juce::Colour(0xff3d3a6e), juce::Colour(0xff7b74c9), juce::Colour(0xffa9a3e8) } };
+      const int fw = 120, gap = 64;
+      const int total = 4 * fw + 3 * gap;
+      int x = page.getCentreX() - total / 2;
+      const int top = page.getY() + 150;
+      const int h = page.getHeight() - 280;
+      for (int i = 0; i < 4; ++i) {
+        g.setColour(i == 0 ? kText : kDim);
+        g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::plain)));
+        g.drawText(names[i], x - 20, top - 34, fw + 40, 24,
+                   juce::Justification::centred);
+
+        juce::Rectangle<float> tank((float)x, (float)top, (float)fw, (float)h);
+        g.setColour(juce::Colour(0xff0a0b0e));
+        g.fillRoundedRectangle(tank, 18.0f);
+
+        const float lvl = juce::jlimit(0.0f, 1.0f, levels[i]);
+        const float fh = (h - 4) * lvl;
+        {
+          juce::Graphics::ScopedSaveState ss(g);
+          juce::Path clip; clip.addRoundedRectangle(tank, 18.0f);
+          g.reduceClipRegion(clip);
+          juce::Rectangle<float> liquid(tank.getX() + 2,
+                                        tank.getBottom() - 2 - fh,
+                                        tank.getWidth() - 4, fh);
+          juce::ColourGradient grad(cols[i][0], liquid.getX(), liquid.getBottom(),
+                                    cols[i][2], liquid.getX(), liquid.getY(), false);
+          grad.addColour(0.32, cols[i][1]);
+          g.setGradientFill(grad);
+          g.fillRect(liquid);
+
+          if (fh > 3.0f) {
+            juce::Path ripple;
+            const float ry = liquid.getY();
+            ripple.startNewSubPath(tank.getX() + 2, ry);
+            for (float t = 0.0f; t <= 1.0f; t += 0.08f)
+              ripple.lineTo(tank.getX() + 2 + t * (tank.getWidth() - 4),
+                            ry + std::sin(t * 6.28318f * 2.0f) * 2.0f);
+            g.setColour(cols[i][2].withAlpha(0.9f));
+            g.strokePath(ripple, juce::PathStrokeType(1.5f));
+          }
+          g.setColour(juce::Colours::white.withAlpha(0.05f));
+          g.fillRoundedRectangle(tank.reduced(8.0f, 12.0f), 14.0f);
+        }
+        g.setColour(juce::Colour(0x22ffffff));
+        g.drawRoundedRectangle(tank, 18.0f, 1.0f);
+
+        const float db = lvl > 0.0001f ? 20.0f * std::log10(lvl) : -100.0f;
+        g.setColour(kDim);
+        g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+        g.drawText(db <= -99.0f ? "-inf dB"
+                                : juce::String(db, 1) + " dB",
+                   x - 20, top + h + 10, fw + 40, 22,
+                   juce::Justification::centred);
+        x += fw + gap;
+      }
+    } else if (active == 2) {
+      g.setColour(kDim);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 22.0f, juce::Font::bold)));
+      g.drawText("Visual", page.reduced(48, 40).withTrimmedTop(20),
+                 juce::Justification::topLeft);
+      g.setColour(kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+      g.drawText("The 9-fader, 8-knob console lands next.",
+                 page.reduced(48, 40).withTrimmedTop(54),
+                 juce::Justification::topLeft);
+    } else {
+      g.setColour(kDim);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 22.0f, juce::Font::bold)));
+      g.drawText("Settings", page.reduced(48, 40).withTrimmedTop(20),
+                 juce::Justification::topLeft);
+      g.setColour(kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+      g.drawText("The separate Settings window lands next.",
+                 page.reduced(48, 40).withTrimmedTop(54),
+                 juce::Justification::topLeft);
+    }
 
     // ---- 36 px status ----
     auto status = getLocalBounds().removeFromBottom(36);
@@ -278,7 +366,6 @@ public:
 private:
   // ---- audio / MIDI ----
   void audioDeviceAboutToStart(juce::AudioIODevice *device) override {
-    audioDeviceName = device->getTypeName() + " · " + device->getName();
     midiCollector.reset(device->getCurrentSampleRate());
     engine.prepareToPlay(device->getCurrentBufferSizeSamples(),
                          device->getCurrentSampleRate());
@@ -300,7 +387,16 @@ private:
   }
 
   // ---- plugin browser (milestone 3) ----
-  void timerCallback() override { refreshPluginList(); }
+  void timerCallback() override {
+    if (auto *d = deviceManager.getCurrentAudioDevice()) {
+      const auto name = d->getTypeName() + " · " + d->getName();
+      if (name != audioDeviceName) {
+        audioDeviceName = name;
+        repaint();
+      }
+    }
+    refreshPluginList();
+  }
 
   void refreshPluginList() {
     const int n = engine.getNumAvailablePlugins();
@@ -361,6 +457,11 @@ private:
                          i == active ? kText : kDim);
       tabs[i]->setColour(juce::TextButton::buttonOnColourId, kPanel3);
     }
+    const bool wiring = (index == 0);
+    scanBtn.setVisible(wiring);
+    pluginBox.setVisible(wiring);
+    loadBtn.setVisible(wiring);
+    statusLabel.setVisible(wiring);
     repaint();
   }
 
