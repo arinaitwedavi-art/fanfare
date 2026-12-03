@@ -7,22 +7,97 @@
 #include <JuceHeader.h>
 #include "Version.h"
 #include "FanfareEngine.h"
+#include "AppSettings.h"
 
 namespace surface {
 
-static const juce::Colour kBg       { 0xff0b0b0d };
-static const juce::Colour kPanel    { 0xff151518 };
-static const juce::Colour kPanel2   { 0xff1d1d22 };
-static const juce::Colour kPanel3   { 0xff26262d };
-static const juce::Colour kPanel4   { 0xff303039 };
-static const juce::Colour kLine     { 0x12ffffff };
-static const juce::Colour kLine2    { 0x22ffffff };
-static const juce::Colour kText     { 0xfff4f4f6 };
-static const juce::Colour kDim      { 0xffa6a6ae };
-static const juce::Colour kFaint    { 0xff72727c };
-static const juce::Colour kAccent   { 0xff5aa9ff };
-static const juce::Colour kAccentInk{ 0xff06101e };
-static const juce::Colour kDanger   { 0xffc94a44 };
+static juce::Colour kBg       { 0xff0b0b0d };
+static juce::Colour kPanel    { 0xff151518 };
+static juce::Colour kPanel2   { 0xff1d1d22 };
+static juce::Colour kPanel3   { 0xff26262d };
+static juce::Colour kPanel4   { 0xff303039 };
+static juce::Colour kLine     { 0x12ffffff };
+static juce::Colour kLine2    { 0x22ffffff };
+static juce::Colour kText     { 0xfff4f4f6 };
+static juce::Colour kDim      { 0xffa6a6ae };
+static juce::Colour kFaint    { 0xff72727c };
+static juce::Colour kAccent   { 0xff5aa9ff };
+static juce::Colour kAccentInk{ 0xff06101e };
+static juce::Colour kDanger   { 0xffc94a44 };
+
+struct ThemeDef {
+  const char *name;
+  juce::uint32 bg;
+  juce::uint32 accent;
+};
+
+static const ThemeDef kThemeDefs[10] = {
+  {"opencode",    0xff0b0b0d, 0xff5aa9ff},
+  {"tokyonight",  0xff1a1b26, 0xff7aa2f7},
+  {"catppuccin",  0xff1e1e2e, 0xffcba6f7},
+  {"gruvbox",     0xff1d2021, 0xffd79921},
+  {"nord",        0xff2e3440, 0xff88c0d0},
+  {"kanagawa",    0xff1f1f28, 0xff7e9cd8},
+  {"rose pine",   0xff191724, 0xffebbcba},
+  {"solarized",   0xff002b36, 0xff268bd2},
+  {"one dark",    0xff282c34, 0xff61afef},
+  {"github",      0xff0d1117, 0xff58a6ff},
+};
+
+static void applySurfaceTheme(int themeIndex, int themeMode) {
+  themeIndex = juce::jlimit(0, 9, themeIndex);
+  const bool light = (themeMode == 1);
+  const auto def = kThemeDefs[themeIndex];
+
+  if (light) {
+    kBg = juce::Colour(0xffe7e3da);
+    kPanel = juce::Colour(0xfff1efe9);
+    kPanel2 = juce::Colour(0xfff8f6f1);
+    kPanel3 = juce::Colour(0xffffffff);
+    kPanel4 = juce::Colour(0xffe9e6df);
+    kLine = juce::Colour(0x14000000);
+    kLine2 = juce::Colour(0x24000000);
+    kText = juce::Colour(0xff191a1c);
+    kDim = juce::Colour(0xff5e5b54);
+    kFaint = juce::Colour(0xff928d81);
+    kAccent = juce::Colour(def.accent).darker(0.30f);
+    kAccentInk = juce::Colours::white;
+    kDanger = juce::Colour(0xffa3342f);
+  } else {
+    kBg = juce::Colour(def.bg);
+    kPanel = kBg.interpolatedWith(juce::Colours::white, 0.05f);
+    kPanel2 = kBg.interpolatedWith(juce::Colours::white, 0.08f);
+    kPanel3 = kBg.interpolatedWith(juce::Colours::white, 0.12f);
+    kPanel4 = kBg.interpolatedWith(juce::Colours::white, 0.16f);
+    kLine = juce::Colour(0x12ffffff);
+    kLine2 = juce::Colour(0x22ffffff);
+    kText = juce::Colour(0xfff4f4f6);
+    kDim = juce::Colour(0xffa6a6ae);
+    kFaint = juce::Colour(0xff72727c);
+    kAccent = juce::Colour(def.accent);
+    kAccentInk = juce::Colour(0xff06101e);
+    kDanger = juce::Colour(0xffc94a44);
+  }
+
+  if (auto *laf = juce::LookAndFeel::getDefaultLookAndFeel()) {
+    laf->setColour(juce::ResizableWindow::backgroundColourId, kBg);
+    laf->setColour(juce::TextButton::buttonColourId, kPanel2);
+    laf->setColour(juce::TextButton::buttonOnColourId, kAccent);
+    laf->setColour(juce::TextButton::textColourOffId, kText);
+    laf->setColour(juce::TextButton::textColourOnId, kAccentInk);
+    laf->setColour(juce::Label::textColourId, kText);
+    laf->setColour(juce::ComboBox::backgroundColourId, kPanel2);
+    laf->setColour(juce::ComboBox::textColourId, kText);
+    laf->setColour(juce::ComboBox::outlineColourId, kLine2);
+    laf->setColour(juce::ComboBox::arrowColourId, kDim);
+    laf->setColour(juce::ToggleButton::textColourId, kText);
+    laf->setColour(juce::ToggleButton::tickColourId, kAccent);
+    laf->setColour(juce::TabbedComponent::backgroundColourId, kBg);
+    laf->setColour(juce::TabbedComponent::outlineColourId, kLine);
+    laf->setColour(juce::TabbedButtonBar::tabTextColourId, kDim);
+    laf->setColour(juce::TabbedButtonBar::frontTextColourId, kText);
+  }
+}
 
 class SurfaceLookAndFeel : public juce::LookAndFeel_V4 {
 public:
@@ -220,17 +295,21 @@ private:
 
 class SettingsAppearancePanel : public juce::Component {
 public:
-  explicit SettingsAppearancePanel(std::function<void(bool)> faderCb)
-      : onFader(std::move(faderCb)) {
+  SettingsAppearancePanel(std::function<void(bool)> faderCb,
+                          std::function<void(int, int)> themeCb,
+                          int themeIndex, int modeIndex)
+      : onFader(std::move(faderCb)), onTheme(std::move(themeCb)) {
     addAndMakeVisible(themeL); settingsLabel(themeL, "THEME");
     addAndMakeVisible(themeB); settingsCombo(themeB);
     themeB.addItemList({"opencode","tokyonight","catppuccin","gruvbox","nord",
                         "kanagawa","rose pine","solarized","one dark","github"}, 1);
-    themeB.setSelectedId(1, juce::dontSendNotification);
+    themeB.setSelectedId(juce::jlimit(1, 10, themeIndex + 1),
+                         juce::dontSendNotification);
     addAndMakeVisible(modeL); settingsLabel(modeL, "MODE");
     addAndMakeVisible(modeB); settingsCombo(modeB);
     modeB.addItemList({"Dark","Light","Follow system"}, 1);
-    modeB.setSelectedId(3, juce::dontSendNotification);
+    modeB.setSelectedId(juce::jlimit(1, 3, modeIndex + 1),
+                        juce::dontSendNotification);
     addAndMakeVisible(faderL); settingsLabel(faderL, "FADER STYLE");
     addAndMakeVisible(faderB); settingsCombo(faderB);
     faderB.addItem("Liquid tank", 1);
@@ -250,7 +329,13 @@ public:
                        "Georgia","Consolas"}, 1);
     fontB.setSelectedId(1, juce::dontSendNotification);
     addAndMakeVisible(noteL);
-    settingsLabel(noteL, "Theme, mode, scale and font are stored; the palette engine lands next.");
+    settingsLabel(noteL, "Theme and mode apply live. Scale and font land next.");
+    auto pushTheme = [this] {
+      if (onTheme)
+        onTheme(themeB.getSelectedId() - 1, modeB.getSelectedId() - 1);
+    };
+    themeB.onChange = pushTheme;
+    modeB.onChange = pushTheme;
   }
   void resized() override {
     auto r = getLocalBounds().reduced(26, 22);
@@ -267,6 +352,7 @@ public:
   }
 private:
   std::function<void(bool)> onFader;
+  std::function<void(int, int)> onTheme;
   juce::Label themeL, modeL, faderL, scaleL, fontL, noteL;
   juce::ComboBox themeB, modeB, faderB, scaleB, fontB;
 };
@@ -343,14 +429,18 @@ private:
 
 class SettingsComponent : public juce::Component {
 public:
-  SettingsComponent(juce::AudioDeviceManager &dm, std::function<void(bool)> fader)
+  SettingsComponent(juce::AudioDeviceManager &dm, std::function<void(bool)> fader,
+                    std::function<void(int, int)> theme, int themeIndex,
+                    int modeIndex)
       : tabs(juce::TabbedButtonBar::TabsAtTop) {
     addAndMakeVisible(tabs);
     tabs.setTabBarDepth(46);
     tabs.addTab("MIDI", kPanel2, new SettingsMidiPanel(dm), true);
     tabs.addTab("Audio", kPanel2, new SettingsAudioPanel(dm), true);
     tabs.addTab("Appearance", kPanel2,
-                new SettingsAppearancePanel(std::move(fader)), true);
+                new SettingsAppearancePanel(std::move(fader), std::move(theme),
+                                            themeIndex, modeIndex),
+                true);
     tabs.addTab("Feedback", kPanel2, new SettingsFeedbackPanel(), true);
     tabs.addTab("About", kPanel2, new SettingsAboutPanel(), true);
     tabs.setCurrentTabIndex(1);
@@ -364,11 +454,14 @@ private:
 class SettingsWindow : public juce::DocumentWindow {
 public:
   SettingsWindow(juce::AudioDeviceManager &dm, std::function<void(bool)> fader,
-                 std::function<void()> closed)
+                 std::function<void(int, int)> theme, int themeIndex,
+                 int modeIndex, std::function<void()> closed)
       : DocumentWindow("Settings", kBg, DocumentWindow::allButtons),
         onClosed(std::move(closed)) {
     setUsingNativeTitleBar(true);
-    setContentOwned(new SettingsComponent(dm, std::move(fader)), true);
+    setContentOwned(new SettingsComponent(dm, std::move(fader), std::move(theme),
+                                          themeIndex, modeIndex),
+                    true);
     setResizable(true, true);
     centreWithSize(1100, 760);
     setVisible(true);
@@ -419,6 +512,9 @@ public:
   SurfaceComponent() {
     setOpaque(true);
     setWantsKeyboardFocus(true);
+    themeIndex = Fanfare::AppSettings::getInstance().getInt("themeIndex", 0);
+    themeMode = Fanfare::AppSettings::getInstance().getInt("themeMode", 0);
+    applySurfaceTheme(themeIndex, themeMode);
     addAndMakeVisible(panic);
     panic.setButtonText("PANIC");
     panic.setColour(juce::TextButton::buttonColourId, kDanger);
@@ -1534,6 +1630,16 @@ private:
           plainFaders = plain;
           repaint();
         },
+        [this](int theme, int mode) {
+          themeIndex = theme;
+          themeMode = mode;
+          applySurfaceTheme(themeIndex, themeMode);
+          auto &s = Fanfare::AppSettings::getInstance();
+          s.setInt("themeIndex", themeIndex);
+          s.setInt("themeMode", themeMode);
+          repaint();
+        },
+        themeIndex, themeMode,
         [safe] {
           juce::MessageManager::callAsync([safe] {
             if (safe)
@@ -1576,6 +1682,8 @@ private:
   juce::AudioProcessor *listeningPlugin = nullptr;
   juce::Component::SafePointer<juce::DialogWindow> paramEditorWindow;
   bool plainFaders = false;
+  int themeIndex = 0;
+  int themeMode = 0;
   bool editMode = false;
   bool resizing = false;
   bool editingValue = false;
