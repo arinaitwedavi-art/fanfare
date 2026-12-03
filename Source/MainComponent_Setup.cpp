@@ -1558,8 +1558,7 @@ void MainComponent::setupHeaderButtons() {
   addAndMakeVisible(clickBtn);
   Fanfare::setButtonRole(clickBtn, Fanfare::ButtonRole::Standard);
   clickBtn.setTooltip(
-      "IEM-Only Click / Count-In (never sent to FOH). Left-click: Start/Stop | Shift-click or Tools menu: BPM & Count-In");
-  clickBtn.onClick = [this] {
+      "IEM-Only Click / Count-In (never sent to FOH). Left-click: Start/Stop | Shift-click or Tools menu: BPM & Count-In");  clickBtn.onClick = [this] {
     if (juce::ModifierKeys::currentModifiers.isShiftDown() ||
         juce::ModifierKeys::currentModifiers.isPopupMenu()) {
       showClickPopover();
@@ -1574,6 +1573,13 @@ void MainComponent::setupHeaderButtons() {
     Fanfare::setButtonRole(clickBtn, on ? Fanfare::ButtonRole::Iem
                                         : Fanfare::ButtonRole::Standard);
   };
+
+  // Tempo / time-signature readout in the header. One click opens the click
+  // popover, which owns BPM, signature and count-in.
+  addAndMakeVisible(tempoBtn);
+  Fanfare::setButtonRole(tempoBtn, Fanfare::ButtonRole::Subtle);
+  tempoBtn.setTooltip("Tempo and time signature - click to edit");
+  tempoBtn.onClick = [this] { showClickPopover(); };
 
   // Save/Load buttons
   addAndMakeVisible(saveBtn);
@@ -2192,7 +2198,7 @@ void MainComponent::setupStudioShell() {
     l->setFont(BoutiqueLookAndFeel::monoFont(11.0f));
   preloadStatusLabel.setFont(BoutiqueLookAndFeel::uiFont(12.0f));
 
-  setSidebarContext(Fanfare::ToolRail::Songs);
+  setSidebarContext(-1);
 }
 
 void MainComponent::openPedalboardOverlay(int slotIndex, int chainIndex) {

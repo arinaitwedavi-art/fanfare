@@ -35,7 +35,7 @@ public:
         setWantsKeyboardFocus(true);
 
         // Header Title & Close
-        titleLabel.setText("FANFARE DUAL-DECK DJ & BREAK MUSIC", juce::dontSendNotification);
+        titleLabel.setText("SURFACE MP3 DECK", juce::dontSendNotification);
         titleLabel.setFont(juce::FontOptions("Barlow Condensed", 15.5f, juce::Font::bold));
         titleLabel.setColour(juce::Label::textColourId, ThemeManager::get(Theme::Role::text));
         addAndMakeVisible(titleLabel);
@@ -560,8 +560,8 @@ public:
             if (result == 1) {
                 // Export CSV
                 safeThis->fileChooser = std::make_unique<juce::FileChooser>(
-                    "Export Fanfare Library to CSV...",
-                    safeThis->processor.getLastFolder().getChildFile("fanfare_library_export.csv"),
+                    "Export Surface library to CSV...",
+                    safeThis->processor.getLastFolder().getChildFile("surface_library_export.csv"),
                     "*.csv"
                 );
                 safeThis->fileChooser->launchAsync(
@@ -580,8 +580,8 @@ public:
             } else if (result == 2) {
                 // Export JSON
                 safeThis->fileChooser = std::make_unique<juce::FileChooser>(
-                    "Export Fanfare Library to JSON...",
-                    safeThis->processor.getLastFolder().getChildFile("fanfare_library_export.json"),
+                    "Export Surface library to JSON...",
+                    safeThis->processor.getLastFolder().getChildFile("surface_library_export.json"),
                     "*.json"
                 );
                 safeThis->fileChooser->launchAsync(
@@ -1137,7 +1137,7 @@ public:
 
     void timerCallback() override {
         // Update Title with total effective time
-        titleLabel.setText("FANFARE DUAL-DECK DJ & BREAK MUSIC  //  " + juce::String((int)processor.getPlaylist().size()) + " Tracks (" + formatTime(processor.getTotalPlaylistEffectiveDuration()) + ")", juce::dontSendNotification);
+        titleLabel.setText("SURFACE MP3 DECK  //  " + juce::String((int)processor.getPlaylist().size()) + " Tracks (" + formatTime(processor.getTotalPlaylistEffectiveDuration()) + ")", juce::dontSendNotification);
 
         // 1. Deck A Updates
         bool isDeckAPlaying = processor.isDeckPlaying(0);

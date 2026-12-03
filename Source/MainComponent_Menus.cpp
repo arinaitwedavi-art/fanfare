@@ -635,6 +635,7 @@ enum MenuIds {
   miShowStatusBar,
   miWidthBase = 130, // + preset index
   miThemeBase = 150, // + theme index
+  miAccentBase = 180, // + accent swatch index
   miAudio = 200,
   miBus,
   miEngine,
@@ -660,6 +661,18 @@ enum MenuIds {
 constexpr int kStripWidthPresets[] = {96, 124, 160, 220};
 const char *const kStripWidthNames[] = {"Narrow", "Normal", "Wide",
                                         "Extra wide"};
+
+// Muted, blended accent hues. One accent is applied on top of any palette.
+constexpr juce::uint32 kAccentSwatches[] = {
+    0xFF3CC8FF, 0xFF8FD3E8, 0xFF3FA39B, 0xFF8FBF9F, 0xFF6F9B6A,
+    0xFF9A9A5B, 0xFFC9B98F, 0xFFFFB020, 0xFFD89A8C, 0xFFC98A96,
+    0xFFB08AB8, 0xFF8E6A9E, 0xFF9BA7E8, 0xFF7FA6BF, 0xFF6A7A8A,
+    0xFF9A9A9A, 0xFFC9B08A, 0xFFC98A5B, 0xFFE08A7A, 0xFFC0A8D8};
+const char *const kAccentNames[] = {
+    "Cyan", "Ice", "Teal", "Sage", "Moss", "Olive", "Brass", "Amber",
+    "Clay", "Rose", "Mauve", "Plum", "Periwinkle", "Steel", "Slate",
+    "Graphite", "Sand", "Copper", "Coral", "Lilac"};
+constexpr int kNumAccents = 20;
 
 juce::PopupMenu::Item menuItem(int id, const juce::String &text,
                                const juce::String &shortcut = {},
@@ -761,40 +774,25 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
   juce::PopupMenu m;
   switch (topLevelMenuIndex) {
   case 0: // File
-    m.addItem(menuItem(miNewSong, "New song"));
-    m.addItem(menuItem(miLoadSong, "Load song...", "Ctrl+O"));
-    m.addItem(menuItem(miSaveSong, "Save song", "Ctrl+S"));
-    m.addItem(menuItem(miSaveSongAs, "Save song as...", "Ctrl+Shift+S"));
-    m.addItem(menuItem(miBuildSong, "Build song from strips..."));
-    m.addItem(menuItem(miRigDoctor, "Diagnose & repair song (Rig Doctor)..."));
-    m.addSeparator();
-    m.addItem(menuItem(miLoadMap, "Load queue map..."));
-    m.addItem(menuItem(miSaveMap, "Save queue map..."));
+    m.addItem(menuItem(miNewSong, "New preset"));
+    m.addItem(menuItem(miLoadSong, "Load preset...", "Ctrl+O"));
+    m.addItem(menuItem(miSaveSong, "Save preset", "Ctrl+S"));
+    m.addItem(menuItem(miSaveSongAs, "Save preset as...", "Ctrl+Shift+S"));
     m.addSeparator();
     m.addItem(menuItem(miQuit, "Quit Surface..."));
     break;
   case 1: { // View
-    for (int i = 0; i < Fanfare::ToolRail::kNumContexts; ++i)
-      m.addItem(menuItem(miViewContextBase + i,
-                         LibraryPanel::contextTitle((LibraryPanel::Context)i),
-                         {}, sidebarContext == i));
+    m.addItem(menuItem(miViewContextBase + Fanfare::ToolRail::Midi,
+                       "MIDI monitor", {},
+                       sidebarContext == Fanfare::ToolRail::Midi));
     m.addSeparator();
-    m.addItem(menuItem(miCompact, "Stage compact (collapse muted strips)", {},
+    m.addItem(menuItem(miCompact, "Stage compact (collapse muted channels)", {},
                        autoCollapseToggle.getToggleState()));
-    m.addItem(menuItem(miLiveMode, "Live mode (hide tool rail + sidebar)",
-                       "Ctrl+L", liveMode));
+    m.addItem(menuItem(miLiveMode, "Live mode", "Ctrl+L", liveMode));
     m.addItem(menuItem(miShowToolRail, "Show tool rail", {},
                        showToolRail && !liveMode));
     m.addItem(menuItem(miShowSceneBar, "Show scene bar", {}, showSceneBar));
     m.addItem(menuItem(miShowStatusBar, "Show status bar", {}, showStatusBar));
-    m.addItem(menuItem(miCleanSlate, "Clean slate for this song", {},
-                       freshBuildToggle.getToggleState()));
-    juce::PopupMenu widths;
-    for (int i = 0; i < 4; ++i)
-      widths.addItem(menuItem(
-          miWidthBase + i, kStripWidthNames[i], {},
-          std::abs(preferredExpandedWidth - kStripWidthPresets[i]) < 8));
-    m.addSubMenu("Strip width", widths);
     juce::PopupMenu themes;
     auto names = ThemeManager::getInstance().getThemeNames();
     for (int i = 0; i < names.size(); ++i)
@@ -802,6 +800,15 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
           menuItem(miThemeBase + i, names[i], {},
                    ThemeManager::getInstance().getCurrentIndex() == i));
     m.addSubMenu("Theme", themes);
+
+    // One accent on top of any palette. Muted, blended hues -- no primaries.
+    juce::PopupMenu accents;
+    const auto currentAccent =
+        ThemeManager::getInstance().getAccentOverride();
+    for (int i = 0; i < kNumAccents; ++i)
+      accents.addItem(menuItem(miAccentBase + i, kAccentNames[i], {},
+                               currentAccent == kAccentSwatches[i]));
+    m.addSubMenu("Accent", accents);
     break;
   }
   case 2: // Rig
@@ -816,37 +823,13 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
     m.addItem(menuItem(miSettings, "All settings..."));
     break;
   case 3: // Tools
-    m.addItem(menuItem(miNotepad, "Gig notepad", "Ctrl+N"));
-    m.addItem(menuItem(miInspector, "Resource inspector"));
-    m.addItem(menuItem(miRigDoctor, "Rig doctor (diagnose & repair)..."));
-    m.addItem(menuItem(miRemote, "Tablet remote..."));
-    m.addItem(menuItem(miIemClick, "IEM click / count-in...", {},
+    m.addItem(menuItem(miIemClick, "Click / count-in...", {},
                        engine.getClickTrack().isEnabled()));
-    m.addItem(menuItem(miBackupKeyboard, "Backup keyboard remap...", {},
-                       Fanfare::BackupKeyboardMap::getInstance().isEnabled()));
-    {
-      juce::PopupMenu pcMenu;
-      const int pcMode = engine.getProgramChangeMode();
-      pcMenu.addItem(menuItem(miPcIgnore, "Ignore All Program Changes (Safe)", {},
-                              pcMode == FanfareEngine::PcIgnoreAll));
-      pcMenu.addItem(menuItem(miPcSwitch, "Switch Songs & Scenes (Triggers)", {},
-                              pcMode == FanfareEngine::PcSwitchRig));
-      pcMenu.addItem(menuItem(miPcForward, "Forward to Plugins (Patch Change)", {},
-                              pcMode == FanfareEngine::PcForwardToPlugins));
-      m.addSubMenu("Program change filter", pcMenu);
-    }
-    m.addItem(menuItem(miViewContextBase + Fanfare::ToolRail::Midi,
-                       "MIDI monitor", {},
-                       sidebarContext == Fanfare::ToolRail::Midi));
-    m.addSeparator();
-    m.addItem(menuItem(miSettings, "Settings..."));
     break;
   case 4: // Help
     m.addItem(menuItem(miManual, "User manual", "F1"));
     m.addItem(menuItem(miWelcome, "Welcome screen..."));
     m.addItem(menuItem(miQuickStart, "Quick start..."));
-    if (latestReleaseUrl.isNotEmpty())
-      m.addItem(menuItem(miUpdate, "Get the new release..."));
     m.addSeparator();
     m.addItem(menuItem(miAbout, "About Surface"));
     break;
@@ -911,6 +894,12 @@ void MainComponent::menuItemSelected(int id, int) {
   }
   if (id >= miThemeBase && id < miThemeBase + 32) {
     ThemeManager::getInstance().setCurrentByIndex(id - miThemeBase);
+    return;
+  }
+  if (id >= miAccentBase && id < miAccentBase + 32) {
+    const int i = id - miAccentBase;
+    if (i >= 0 && i < kNumAccents)
+      ThemeManager::getInstance().setAccentOverride(kAccentSwatches[i]);
     return;
   }
   switch (id) {

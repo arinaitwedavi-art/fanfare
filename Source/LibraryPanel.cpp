@@ -17,7 +17,7 @@ LibraryList::LibraryList(Kind k) : kind(k) {
 
 void LibraryList::loadFavorites() {
   favorites.clear();
-  auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare");
+  auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface");
   auto favFile = appData.getChildFile("library_favorites.txt");
   if (favFile.existsAsFile()) {
     juce::StringArray lines;
@@ -30,7 +30,7 @@ void LibraryList::loadFavorites() {
 }
 
 void LibraryList::saveFavorites() {
-  auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare");
+  auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface");
   if (!appData.exists()) appData.createDirectory();
   auto favFile = appData.getChildFile("library_favorites.txt");
   juce::String text;

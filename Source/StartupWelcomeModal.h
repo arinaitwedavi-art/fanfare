@@ -263,11 +263,11 @@ public:
         // Brand badge + title + engine/VST subtitle
         const float padX = card.getX() + 24.0f;
         const float topY = card.getY() + 24.0f;
-        drawBrandBadge(g, {padX, topY, 46.0f, 46.0f});
+        drawSurfaceIconBadge(g, {padX, topY, 46.0f, 46.0f});
 
         g.setColour(t.text);
         g.setFont(BoutiqueLookAndFeel::uiFont(16.0f, true));
-        g.drawText("Fanfare", (int)(padX + 60.0f), (int)(topY + 4.0f), 320, 20,
+        g.drawText("Surface", (int)(padX + 60.0f), (int)(topY + 4.0f), 320, 20,
                    juce::Justification::centredLeft, false);
 
         const juce::String dot = juce::String::charToString(0x00B7);
@@ -289,7 +289,7 @@ public:
         g.setColour(t.textDim);
         g.setFont(BoutiqueLookAndFeel::uiFont(12.0f, false));
         if (showingWhatsNew) {
-            g.drawText("What's New in Fanfare " OPENRIG_VERSION_STRING,
+            g.drawText("What's New in Surface " OPENRIG_VERSION_STRING,
                        well.getX(), well.getY() - 22, 320, 18,
                        juce::Justification::centredLeft, false);
         } else {

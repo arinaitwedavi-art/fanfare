@@ -102,7 +102,7 @@ public:
         setOpaque(false);
 
         styleHelpButton(helpBtn, "rig-doctor",
-                        "Open the Fanfare Stage Manual to Chapter 23: Rig Doctor");
+                        "Open the Surface manual, chapter 23: Rig Doctor");
         addAndMakeVisible(helpBtn);
 
         closeBtn.setButtonText("CLOSE");
@@ -154,7 +154,7 @@ public:
 
         clearLocksBtn.setButtonText("CLEAR SESSION LOCKS");
         setButtonRole(clearLocksBtn, ButtonRole::Subtle);
-        clearLocksBtn.setTooltip("Clears the session skip-list for plugins that timed out earlier in this Fanfare session.");
+        clearLocksBtn.setTooltip("Clears the session skip-list for plugins that timed out earlier in this Surface session.");
         clearLocksBtn.onClick = [this] {
             clearPoisonedPaths();
             appendReportLine("[ACTION] Cleared session plugin lock list.");
@@ -188,7 +188,7 @@ public:
         addAndMakeVisible(reportBox);
 
         freshBuildToggle.setButtonText("Clean Slate (freshBuild)");
-        freshBuildToggle.setTooltip("When enabled, Fanfare unloads the previous song's plugins before building this song.");
+        freshBuildToggle.setTooltip("When enabled, Surface unloads the previous preset's plugins before building this one.");
         freshBuildToggle.onClick = [this] { updateFooterButtonStates(); };
         addAndMakeVisible(freshBuildToggle);
 

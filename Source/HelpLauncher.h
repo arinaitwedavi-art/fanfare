@@ -33,7 +33,7 @@ inline void styleHelpButton(juce::TextButton& btn, const juce::String& anchor, c
     btn.setColour(juce::TextButton::textColourOffId, ThemeManager::get(Theme::Role::helpText));
     btn.setTooltip(tooltipText.isNotEmpty()
                        ? tooltipText.replace("HAAALP! ", "")
-                       : "Open the Fanfare Stage Manual to this exact section");
+                       : "Open the Surface manual to this exact section");
     btn.onClick = [anchor]() {
         openHelpManual(anchor);
     };

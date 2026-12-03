@@ -68,6 +68,19 @@ public:
         sendChangeMessage();
     }
 
+    // One user-chosen accent, applied on top of whichever palette is active.
+    // 0 = use the palette's own accent.
+    juce::uint32 getAccentOverride() const { return accentArgb; }
+
+    void setAccentOverride(juce::uint32 argb) {
+        if (argb == accentArgb)
+            return;
+        accentArgb = argb;
+        rebuildEffectiveTheme();
+        saveToSettings();
+        sendChangeMessage();
+    }
+
     void setCurrentById(const juce::String& rawId) {
         juce::String id = Theme::normalizeThemeId(rawId);
         if (Theme::findById(id) != nullptr) {
@@ -102,6 +115,10 @@ public:
                 if (obj->hasProperty("textColorHex")) {
                     const auto hex = obj->getProperty("textColorHex").toString().trim();
                     textColorArgb = hex.isNotEmpty() ? (juce::uint32)hex.getHexValue32() : 0u;
+                }
+                if (obj->hasProperty("accentHex")) {
+                    const auto hex = obj->getProperty("accentHex").toString().trim();
+                    accentArgb = hex.isNotEmpty() ? (juce::uint32)hex.getHexValue32() : 0u;
                 }
 
                 // Honour any valid saved themeId; only fall back to Studio (index 0)
@@ -141,6 +158,8 @@ public:
         obj->setProperty("fontScale", fontScale);
         if (textColorArgb != 0u)
             obj->setProperty("textColorHex", juce::String::toHexString((int)textColorArgb).paddedLeft('0', 8));
+        if (accentArgb != 0u)
+            obj->setProperty("accentHex", juce::String::toHexString((int)accentArgb).paddedLeft('0', 8));
         juce::TemporaryFile tmp(f);
         if (tmp.getFile().replaceWithText(juce::JSON::toString(juce::var(obj.get()))))
             tmp.overwriteTargetFileWithTemporary();
@@ -162,6 +181,15 @@ private:
             effectiveTheme.textFaint = c.interpolatedWith(effectiveTheme.panel, 0.56f);
             effectiveTheme.engrave = effectiveTheme.textDim;
         }
+        if (accentArgb != 0u) {
+            const juce::Colour a(accentArgb);
+            effectiveTheme.accent = a;
+            effectiveTheme.accentDim = a.interpolatedWith(effectiveTheme.background, 0.45f);
+            effectiveTheme.active = a;
+            effectiveTheme.midiCC = a;
+            effectiveTheme.midiArm = a;
+            effectiveTheme.catKeyboard = a;
+        }
     }
 
     void applyGlobalUiScale() const {
@@ -175,13 +203,14 @@ private:
 
     static juce::File settingsFile() {
         return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare/settings/theme.json");
+            .getChildFile("Surface/settings/theme.json");
     }
 
     int currentIndex = 0;
     float uiScale = 1.0f;
     float fontScale = 1.0f;
     juce::uint32 textColorArgb = 0u;
+    juce::uint32 accentArgb = 0u;
     Theme effectiveTheme = Theme::all()[0];
 
 public:

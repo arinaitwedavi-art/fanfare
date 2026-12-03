@@ -1475,7 +1475,7 @@ public:
     int getActiveBankIndex() const { return activeBankIndex; }
 
     void saveBanksToSettings() {
-        auto playlistsDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare").getChildFile("Playlists");
+        auto playlistsDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface").getChildFile("Playlists");
         if (!playlistsDir.exists()) playlistsDir.createDirectory();
 
         auto file = playlistsDir.getChildFile("playlist_banks.json");
@@ -1500,7 +1500,7 @@ public:
     }
 
     void loadBanksFromSettings() {
-        auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare").getChildFile("Playlists").getChildFile("playlist_banks.json");
+        auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface").getChildFile("Playlists").getChildFile("playlist_banks.json");
         if (!file.existsAsFile()) return;
 
         auto parsed = juce::JSON::parse(file);
@@ -1619,14 +1619,14 @@ public:
     }
 
     void saveLastFolderToSettings() {
-        auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare");
+        auto appData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface");
         if (!appData.exists()) appData.createDirectory();
         auto settingsFile = appData.getChildFile("mp3_last_folder.txt");
         settingsFile.replaceWithText(lastFolderPath);
     }
 
     void loadLastFolderFromSettings() {
-        auto settingsFile = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare").getChildFile("mp3_last_folder.txt");
+        auto settingsFile = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface").getChildFile("mp3_last_folder.txt");
         if (settingsFile.existsAsFile()) {
             lastFolderPath = settingsFile.loadFileAsString().trim();
         }
@@ -1760,7 +1760,7 @@ public:
     void loadBpmCache() {
         Fanfare::LibraryDatabase::getInstance().open();
 
-        auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare").getChildFile("Playlists").getChildFile("bpm_cache.json");
+        auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface").getChildFile("Playlists").getChildFile("bpm_cache.json");
         if (file.existsAsFile()) {
             Fanfare::LibraryDatabase::getInstance().autoMigrateFromJson(file);
         }
@@ -1787,7 +1787,7 @@ private:
     };
 
     void saveBpmCache() {
-        auto playlistsDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Fanfare").getChildFile("Playlists");
+        auto playlistsDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Surface").getChildFile("Playlists");
         if (!playlistsDir.exists()) playlistsDir.createDirectory();
         auto file = playlistsDir.getChildFile("bpm_cache.json");
 

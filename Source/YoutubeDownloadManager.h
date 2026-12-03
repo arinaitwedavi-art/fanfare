@@ -168,7 +168,7 @@ public:
   static juce::File getToolsDir() {
     auto dir =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("Tools");
     if (!dir.exists())
       dir.createDirectory();
@@ -178,7 +178,7 @@ public:
   static juce::File getDefaultDownloadsDir() {
     auto dir =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("Downloads");
     if (!dir.exists())
       dir.createDirectory();
@@ -307,7 +307,7 @@ private:
   void loadConfig() {
     auto file =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("settings")
             .getChildFile("youtube_settings.json");
     if (file.existsAsFile()) {
@@ -328,7 +328,7 @@ private:
   void saveConfig() {
     auto dir =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("settings");
     if (!dir.exists())
       dir.createDirectory();

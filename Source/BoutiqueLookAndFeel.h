@@ -94,6 +94,9 @@ public:
 
   void drawPopupMenuBackground(juce::Graphics &g, int width, int height) override;
 
+  // macOS-style popups: content inset so the rounded corners never clip a row.
+  int getPopupMenuBorderSize() override;
+
   // Menu bar (File / View / Rig / Tools / Help) - flat, text-only items
   juce::Font getMenuBarFont(juce::MenuBarComponent &, int itemIndex, const juce::String &itemText) override;
   void drawMenuBarBackground(juce::Graphics &g, int width, int height, bool isMouseOverBar,

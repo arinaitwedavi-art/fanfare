@@ -43,6 +43,10 @@ public:
             "Settings - audio, MIDI, theme and engine",
         };
         for (int i = 0; i < NumTools; ++i) {
+            // Surface keeps one sidebar (the MIDI monitor) plus Help and
+            // Settings. Song/preset and setlist browsing moved to the header.
+            if (i != Midi && i != Help && i != Settings)
+                continue;
             buttons[i] = std::make_unique<RailButton>(i);
             buttons[i]->setTooltip(tips[i]);
             buttons[i]->onClick = [this](int t) {
@@ -56,15 +60,18 @@ public:
     // -1 = no context open
     void setActiveContext(int ctx) {
         for (int i = 0; i < NumTools; ++i)
-            buttons[i]->active = (i == ctx);
+            if (buttons[i] != nullptr)
+                buttons[i]->active = (i == ctx);
         repaint();
         for (auto& b : buttons)
-            b->repaint();
+            if (b != nullptr)
+                b->repaint();
     }
 
     // Small attention dot (e.g. MIDI activity, update available)
     void setBadge(int tool, bool on) {
-        if (tool >= 0 && tool < NumTools && buttons[tool]->badge != on) {
+        if (tool >= 0 && tool < NumTools && buttons[tool] != nullptr &&
+            buttons[tool]->badge != on) {
             buttons[tool]->badge = on;
             buttons[tool]->repaint();
         }
@@ -74,23 +81,18 @@ public:
         g.fillAll(ThemeManager::get(Theme::Role::background));
         g.setColour(ThemeManager::get(Theme::Role::border));
         g.drawVerticalLine(getWidth() - 1, 0.0f, (float)getHeight());
-        // separator between sidebar contexts and windowed tools
-        const float y = rowHeight * (float)kNumContexts + 4.0f;
-        g.drawHorizontalLine((int)y, 10.0f, (float)getWidth() - 10.0f);
     }
 
     void resized() override {
         const int w = getWidth();
         const int rh = (int)rowHeight;
-        int y = 0;
-        for (int i = 0; i < kNumContexts; ++i, y += rh)
-            buttons[i]->setBounds(0, y, w, rh);
-        y += 9;
-        for (int i = Notepad; i <= Remote; ++i, y += rh)
-            buttons[i]->setBounds(0, y, w, rh);
+        if (buttons[Midi] != nullptr)
+            buttons[Midi]->setBounds(0, 0, w, rh);
         int by = getHeight() - 2 * rh - 4;
-        buttons[Help]->setBounds(0, by, w, rh);
-        buttons[Settings]->setBounds(0, by + rh, w, rh);
+        if (buttons[Help] != nullptr)
+            buttons[Help]->setBounds(0, by, w, rh);
+        if (buttons[Settings] != nullptr)
+            buttons[Settings]->setBounds(0, by + rh, w, rh);
     }
 
 private:

@@ -163,6 +163,7 @@ private:
   juce::TextButton mainHelpBtn{"Help"};
   juce::TextButton updateBadgeBtn{"UPDATE"};
   juce::TextButton clickBtn{"CLICK"};
+  juce::TextButton tempoBtn{"120.0"};
   juce::String latestReleaseUrl;
   juce::TextButton prevSetlistBtn{"<<"};
   juce::TextButton nextSetlistBtn{">>"};

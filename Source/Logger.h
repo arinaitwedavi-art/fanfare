@@ -417,8 +417,8 @@ inline void crashHandler(void *exceptionInfo) {
   GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH);
   wchar_t fanfareDir[MAX_PATH] = {0};
   wchar_t crashDir[MAX_PATH] = {0};
-  wsprintfW(fanfareDir, L"%s\\Fanfare", appData);
-  wsprintfW(crashDir, L"%s\\Fanfare\\Crashes", appData);
+  wsprintfW(fanfareDir, L"%s\\Surface", appData);
+  wsprintfW(crashDir, L"%s\\Surface\\Crashes", appData);
   CreateDirectoryW(appData, nullptr);
   CreateDirectoryW(fanfareDir, nullptr);
   CreateDirectoryW(crashDir, nullptr);
@@ -427,8 +427,8 @@ inline void crashHandler(void *exceptionInfo) {
   GetLocalTime(&st);
   wchar_t dmpPath[MAX_PATH] = {0};
   wchar_t txtPath[MAX_PATH] = {0};
-  wsprintfW(dmpPath, L"%s\\Fanfare_%04d%02d%02d_%02d%02d%02d.dmp", crashDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-  wsprintfW(txtPath, L"%s\\Fanfare_%04d%02d%02d_%02d%02d%02d.txt", crashDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+  wsprintfW(dmpPath, L"%s\\Surface_%04d%02d%02d_%02d%02d%02d.dmp", crashDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+  wsprintfW(txtPath, L"%s\\Surface_%04d%02d%02d_%02d%02d%02d.txt", crashDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 
   // STEP 2: WRITE MINIDUMP FIRST (Zero Heap Dependency)
   writeCrashDumpHeapFree(exceptionInfo, dmpPath);
@@ -444,7 +444,7 @@ inline void crashHandler(void *exceptionInfo) {
   };
 
   appendRaw("==================================================================\n");
-  appendRaw("!!! FANFARE EMERGENCY CRASH REPORT !!!\n");
+  appendRaw("!!! SURFACE EMERGENCY CRASH REPORT !!!\n");
   appendRaw("==================================================================\n");
 
   uint32_t currentTid = (uint32_t)::GetCurrentThreadId();
@@ -556,8 +556,8 @@ inline LONG WINAPI fanfareUnhandledExceptionFilter(PEXCEPTION_POINTERS ep) {
         GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH);
         wchar_t fanfareDir[MAX_PATH] = {0};
         wchar_t crashDir[MAX_PATH] = {0};
-        wsprintfW(fanfareDir, L"%s\\Fanfare", appData);
-        wsprintfW(crashDir, L"%s\\Fanfare\\Crashes", appData);
+        wsprintfW(fanfareDir, L"%s\\Surface", appData);
+        wsprintfW(crashDir, L"%s\\Surface\\Crashes", appData);
         CreateDirectoryW(appData, nullptr);
         CreateDirectoryW(fanfareDir, nullptr);
         CreateDirectoryW(crashDir, nullptr);
@@ -646,7 +646,7 @@ inline void fanfarePosixSignalHandler(int sig) {
         case SIGFPE:  sigName = "SIGFPE (Floating Point Exception)"; break;
         default: break;
       }
-      const char hdr[] = "\n=== FANFARE MACOS CRASH REPORT ===\nSignal: ";
+      const char hdr[] = "\n=== SURFACE CRASH REPORT ===\nSignal: ";
       (void)::write(fd, hdr, sizeof(hdr) - 1);
       (void)::write(fd, sigName, std::strlen(sigName));
       const char btHdr[] = "\nBacktrace:\n";

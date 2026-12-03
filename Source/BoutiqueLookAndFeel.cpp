@@ -199,9 +199,10 @@ void BoutiqueLookAndFeel::applyThemeColors() {
 
   setColour(juce::PopupMenu::backgroundColourId, t.panel);
   setColour(juce::PopupMenu::textColourId, t.text);
-  setColour(juce::PopupMenu::headerTextColourId, t.accent);
-  setColour(juce::PopupMenu::highlightedBackgroundColourId, t.dark ? t.raised : t.panelAlt);
-  setColour(juce::PopupMenu::highlightedTextColourId, t.accent);
+  setColour(juce::PopupMenu::headerTextColourId, t.textDim);
+  // macOS-style selection: a solid accent row with contrasting ink.
+  setColour(juce::PopupMenu::highlightedBackgroundColourId, t.accent);
+  setColour(juce::PopupMenu::highlightedTextColourId, t.textOnAccent);
 
   setColour(juce::ListBox::backgroundColourId, t.panel);
   setColour(juce::ListBox::outlineColourId, t.border);
@@ -976,16 +977,15 @@ void BoutiqueLookAndFeel::positionComboBoxText(juce::ComboBox &box,
 
 void BoutiqueLookAndFeel::drawPopupMenuBackground(juce::Graphics &g, int width, int height) {
   const auto& t = ThemeManager::getInstance().active();
-  juce::Rectangle<float> r(0.0f, 0.0f, (float)width, (float)height);
+  juce::Rectangle<float> r(0.5f, 0.5f, (float)width - 1.0f, (float)height - 1.0f);
   g.setColour(t.panel);
-  g.fillRect(r);
-  if (t.isStudio()) {
-    g.setColour(t.borderStrong);
-    g.drawRect(r, 1.0f);
-    return;
-  }
-  g.setColour(juce::Colour(0xFF0A0A0A));
-  g.drawRect(r, 2.5f);
+  g.fillRoundedRectangle(r, 6.0f);
+  g.setColour(t.hairlineStrong);
+  g.drawRoundedRectangle(r, 6.0f, 1.0f);
+}
+
+int BoutiqueLookAndFeel::getPopupMenuBorderSize() {
+  return 6;
 }
 
 void BoutiqueLookAndFeel::drawTabButton(juce::TabBarButton &button,
@@ -1373,7 +1373,7 @@ void BoutiqueLookAndFeel::drawMenuBarItem(juce::Graphics &g, int width, int heig
   const auto &t = ThemeManager::getInstance().active();
   if (isMenuOpen || isMouseOverItem) {
     g.setColour(isMenuOpen ? t.raised : t.panel);
-    g.fillRoundedRectangle(juce::Rectangle<float>(0.0f, 0.0f, (float)width, (float)height).reduced(1.0f, 0.0f), 4.0f);
+    g.fillRoundedRectangle(juce::Rectangle<float>(0.0f, 0.0f, (float)width, (float)height).reduced(1.0f, 0.0f), 3.0f);
   }
   g.setColour(bar.isEnabled() ? ((isMenuOpen || isMouseOverItem) ? t.text : t.textDim) : t.textFaint);
   g.setFont(getMenuBarFont(bar, 0, itemText));

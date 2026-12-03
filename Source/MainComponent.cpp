@@ -1773,6 +1773,8 @@ void MainComponent::resized() {
   sh.removeFromRight(20); // keep-clear gap around PANIC
   clockLabel.setBounds(sh.removeFromRight(92).reduced(0, 7));
   sh.removeFromRight(6);
+  tempoBtn.setBounds(sh.removeFromRight(78).reduced(0, 7));
+  sh.removeFromRight(4);
   clickBtn.setBounds(sh.removeFromRight(68).reduced(0, 7));
   if (updateBadgeBtn.isVisible()) {
     sh.removeFromRight(6);
@@ -2483,6 +2485,14 @@ void MainComponent::timerCallback() {
   // Update live performance clock
   auto now = juce::Time::getCurrentTime();
   clockLabel.setText(now.formatted("%I:%M:%S %p"), juce::dontSendNotification);
+
+  // Tempo + time signature readout in the header.
+  {
+    auto &clk = engine.getClickTrack();
+    const juce::String dot = juce::String::charToString(0x00B7);
+    tempoBtn.setButtonText(juce::String(clk.getBpm(), 1) + " " + dot + " " +
+                           juce::String(clk.getBeatsPerBar()) + "/4");
+  }
 
   // Sync IEM Click button state (auto-clears when a Count-In finishes)
   const bool clkOn = engine.getClickTrack().isEnabled();

@@ -19,7 +19,7 @@
 // ============================================================================
 class MasterWavRecorder {
 public:
-  MasterWavRecorder() : writerThread("Fanfare WAV Writer") {
+  MasterWavRecorder() : writerThread("Surface WAV Writer") {
     formatManager.registerBasicFormats();
     recordingsDir = FanfareConstants::getAppDirectory().getChildFile("recordings");
     writerThread.startThread(juce::Thread::Priority::normal);
@@ -92,7 +92,7 @@ public:
       base = base.dropLastCharacters(4);
     if (base.isEmpty()) {
       auto now = juce::Time::getCurrentTime();
-      base = "Fanfare_" + now.formatted("%Y-%m-%d_%H-%M-%S");
+      base = "Surface_" + now.formatted("%Y-%m-%d_%H-%M-%S");
     }
 
     juce::File target = dir.getChildFile(base + ".wav");

@@ -723,7 +723,7 @@ void FanfareEngine::savePluginList()
 {
     juce::File file =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("known_plugins.json");
 
     if (!file.getParentDirectory().exists())
@@ -751,7 +751,7 @@ void FanfareEngine::loadPluginList()
 {
     juce::File file =
         juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .getChildFile("Fanfare")
+            .getChildFile("Surface")
             .getChildFile("known_plugins.json");
 
     if (file.existsAsFile()) {
