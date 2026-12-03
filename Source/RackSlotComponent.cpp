@@ -1411,17 +1411,22 @@ void RackSlotComponent::paint(juce::Graphics &g) {
     // Name, fader, meter and M/S. Everything else is in the channel menu.
     auto face = getLocalBounds().toFloat().reduced(0.5f);
     auto nameArea = face.removeFromTop(26.0f);
+    // Leave the collapse chevron (left) and channel menu (right) clear.
+    float textLeft = nameArea.getX() + (isReturn ? 8.0f : 24.0f);
+    const float textRight = nameArea.getRight() - 26.0f;
     // Colour dot so a picked channel colour is still visible.
     if (hasDistinctColor) {
       g.setColour(categoryCol);
-      g.fillEllipse(nameArea.getX() + 7.0f, nameArea.getCentreY() - 3.0f, 6.0f, 6.0f);
+      g.fillEllipse(textLeft, nameArea.getCentreY() - 3.0f, 6.0f, 6.0f);
+      textLeft += 11.0f;
     }
     juce::String title = slot.getName();
     if (title.isEmpty()) title = isReturn ? "Aux Return" : "Channel " + juce::String(slotIndex + 1);
     g.setColour(slot.isBypassed() ? t.textFaint : t.text);
     g.setFont(BoutiqueLookAndFeel::uiFont(12.0f, true));
-    g.drawFittedText(title, (int)nameArea.getX() + 17, (int)nameArea.getY(),
-                     (int)nameArea.getWidth() - 17, (int)nameArea.getHeight(),
+    g.drawFittedText(title, (int)textLeft, (int)nameArea.getY(),
+                     (int)juce::jmax(10.0f, textRight - textLeft),
+                     (int)nameArea.getHeight(),
                      juce::Justification::centredLeft, 1, 0.72f);
   } else if (t.isStudio()) {
     // --- STUDIO "AFTER" LAYOUT ---
