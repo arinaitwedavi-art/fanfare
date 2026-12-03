@@ -56,6 +56,22 @@ public:
     int cc = -1;
     int channel = 1;
     bool showOnPhone = true;
+    int paramIndex = -1;
+    juce::String paramId;
+    int chainIndex = 0;
+  };
+
+  class ParamListener : public juce::AudioProcessorListener {
+  public:
+    std::function<void(int)> onParam;
+    void audioProcessorParameterChanged(juce::AudioProcessor *, int index,
+                                        float) override {
+      if (onParam)
+        onParam(index);
+    }
+    void audioProcessorChanged(
+        juce::AudioProcessor *,
+        const juce::AudioProcessorListener::ChangeDetails &) override {}
   };
 
   SurfaceComponent() {
@@ -129,6 +145,8 @@ public:
 
   ~SurfaceComponent() override {
     stopTimer();
+    closeParamEditor();
+    detachParamListener();
     deviceManager.removeMidiInputDeviceCallback({}, this);
     deviceManager.removeAudioCallback(this);
     engine.releaseAllPlugins();
@@ -444,6 +462,23 @@ private:
         repaint();
       }
     }
+    bool valuesChanged = false;
+    if (auto *slot = engine.getSlot(0)) {
+      if (auto *plugin = slot->getPluginInstance(0)) {
+        auto &params = plugin->getParameters();
+        for (auto &w : widgets) {
+          if (w.paramIndex >= 0 && w.paramIndex < (int)params.size()) {
+            const float v = params[w.paramIndex]->getValue();
+            if (std::abs(v - w.value) > 0.002f) {
+              w.value = v;
+              valuesChanged = true;
+            }
+          }
+        }
+      }
+    }
+    if (valuesChanged)
+      repaint();
     refreshPluginList();
   }
 
@@ -476,6 +511,8 @@ private:
       statusLabel.setText("Pick a plugin first.", juce::dontSendNotification);
       return;
     }
+    detachParamListener();
+    closeParamEditor();
     if (auto *slot = engine.getSlot(0)) {
       slot->setInputChannelIndex(0);
       slot->setInputStereo(true);
@@ -495,6 +532,114 @@ private:
         repaint();
       });
     });
+  }
+
+  // ---- parameter mapping ----
+  void detachParamListener() {
+    if (listeningPlugin && paramListener)
+      listeningPlugin->removeListener(paramListener.get());
+    listeningPlugin = nullptr;
+    paramListener.reset();
+  }
+
+  void closeParamEditor() {
+    if (paramEditorWindow != nullptr) {
+      delete paramEditorWindow.getComponent();
+      paramEditorWindow = nullptr;
+    }
+  }
+
+  void openPluginEditor() {
+    auto *slot = engine.getSlot(0);
+    auto *plugin = slot ? slot->getPluginInstance(0) : nullptr;
+    if (!plugin)
+      return;
+    if (auto *editor = plugin->createEditorIfNeeded()) {
+      juce::DialogWindow::LaunchOptions o;
+      o.content.setNonOwned(editor);
+      o.dialogTitle = plugin->getName();
+      o.dialogBackgroundColour = kBg;
+      o.escapeKeyTriggersCloseButton = true;
+      o.useNativeTitleBar = true;
+      o.resizable = true;
+      paramEditorWindow = o.launchAsync();
+    }
+  }
+
+  void startParameterLearn() {
+    if (selectedWidget < 0 || selectedWidget >= (int)widgets.size())
+      return;
+    auto *slot = engine.getSlot(0);
+    auto *plugin = slot ? slot->getPluginInstance(0) : nullptr;
+    if (!plugin) {
+      learnStatus = "Load a plugin first.";
+      repaint();
+      return;
+    }
+    auto &w = widgets[selectedWidget];
+    if (w.cc < 0) {
+      int cc = 80;
+      bool used = true;
+      while (used && cc < 128) {
+        used = false;
+        for (auto &other : widgets)
+          if (other.cc == cc) {
+            used = true;
+            break;
+          }
+        if (used)
+          ++cc;
+      }
+      w.cc = cc < 128 ? cc : 80;
+      w.channel = 1;
+    }
+    detachParamListener();
+    listeningPlugin = plugin;
+    const int idx = selectedWidget;
+    paramListener = std::make_unique<ParamListener>();
+    paramListener->onParam = [this, idx](int parameterIndex) {
+      juce::MessageManager::callAsync([this, idx, parameterIndex] {
+        if (idx < 0 || idx >= (int)widgets.size())
+          return;
+        auto *slot = engine.getSlot(0);
+        auto *plugin = slot ? slot->getPluginInstance(0) : nullptr;
+        if (!plugin)
+          return;
+        auto &params = plugin->getParameters();
+        if (parameterIndex < 0 || parameterIndex >= (int)params.size())
+          return;
+        juce::String id;
+        if (auto *withId = dynamic_cast<juce::AudioProcessorParameterWithID *>(
+                params[parameterIndex]))
+          id = withId->paramID;
+        auto &w = widgets[idx];
+        w.paramIndex = parameterIndex;
+        w.paramId = id;
+        w.chainIndex = 0;
+        slot->mapCCToParameter(w.cc, 0, id, parameterIndex);
+        learnStatus = "Bound to " + params[parameterIndex]->getName(40) +
+                      " · CC " + juce::String(w.cc);
+        detachParamListener();
+        repaint();
+      });
+    };
+    plugin->addListener(paramListener.get());
+    learnStatus = "Move a control in the plugin window.";
+    openPluginEditor();
+    repaint();
+  }
+
+  void applyWidgetToPlugin(const Widget &w) {
+    if (w.paramIndex < 0)
+      return;
+    auto *slot = engine.getSlot(w.chainIndex);
+    auto *plugin = slot ? slot->getPluginInstance(w.chainIndex) : nullptr;
+    if (!plugin)
+      return;
+    auto &params = plugin->getParameters();
+    if (w.paramIndex < (int)params.size())
+      params[w.paramIndex]->setValueNotifyingHost(
+          juce::jlimit(0.0f, 1.0f, w.value));
   }
 
   // ---- Visual widget canvas ----
@@ -899,8 +1044,7 @@ private:
         return;
       }
       if (inspectorTab == 1 && insLearnRect().contains(pi)) {
-        learnStatus = "Parameter mapping lands with the CC manager.";
-        repaint();
+        startParameterLearn();
         return;
       }
       if (inspectorTab == 2) {
@@ -960,6 +1104,7 @@ private:
       editingValue = true;
     } else if (w.kind == Widget::Button) {
       w.value = w.toggle ? (w.value > 0.5f ? 0.0f : 1.0f) : 1.0f;
+      applyWidgetToPlugin(w);
     }
     repaint();
   }
@@ -991,6 +1136,8 @@ private:
         w.value = juce::jlimit(0.0f, 1.0f, startValue - d.y / 300.0f);
       }
     }
+    if (!editMode && editingValue)
+      applyWidgetToPlugin(w);
     repaint();
   }
 
@@ -1048,6 +1195,9 @@ private:
   int inspectorTab = 1;       // 0 Widget, 1 Parameter, 2 MIDI, 3 Style
   std::atomic<int> midiLearnWidget { -1 };
   juce::String learnStatus;
+  std::unique_ptr<ParamListener> paramListener;
+  juce::AudioProcessor *listeningPlugin = nullptr;
+  juce::Component::SafePointer<juce::DialogWindow> paramEditorWindow;
   bool editMode = false;
   bool resizing = false;
   bool editingValue = false;
