@@ -46,6 +46,11 @@ juce::Typeface::Ptr BoutiqueLookAndFeel::getUiBoldTypeface() {
 
 juce::Font BoutiqueLookAndFeel::condensedFont(float height, float kerning) {
   const float scaledH = height * ThemeManager::getInstance().getFontScale();
+  // User-chosen system font overrides the bundled face.
+  const auto family = ThemeManager::getInstance().getFontFamily();
+  if (family.isNotEmpty())
+    return juce::Font(juce::FontOptions(family, scaledH * 0.96f,
+                                       juce::Font::bold));
   // Studio drops the engraved condensed caps: labels use the UI sans
   // (slightly smaller, since Source Sans is wider than Barlow Condensed).
   if (ThemeManager::isStudio()) {
@@ -61,6 +66,12 @@ juce::Font BoutiqueLookAndFeel::condensedFont(float height, float kerning) {
 
 juce::Font BoutiqueLookAndFeel::uiFont(float height, bool bold) {
   const float scaledH = height * ThemeManager::getInstance().getFontScale();
+  // User-chosen system font overrides the bundled face.
+  const auto family = ThemeManager::getInstance().getFontFamily();
+  if (family.isNotEmpty())
+    return juce::Font(juce::FontOptions(family, scaledH,
+                                       bold ? juce::Font::bold
+                                            : juce::Font::plain));
   const bool forceMediumOnBright = !ThemeManager::getInstance().active().dark && height <= 14.5f;
   const bool useBoldFace = bold || forceMediumOnBright;
   if (auto tf = useBoldFace ? getUiBoldTypeface() : getUiRegularTypeface()) {

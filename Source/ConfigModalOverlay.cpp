@@ -70,6 +70,66 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
   };
   addAndMakeVisible(fontSizeCombo);
 
+  fontFamilyLabel.setFont(BoutiqueLookAndFeel::condensedFont(12.0f, 0.08f));
+  fontFamilyLabel.setJustificationType(juce::Justification::centredLeft);
+  addAndMakeVisible(fontFamilyLabel);
+  fontFamilyCombo.addItem("Source Sans (Default)", 1);
+  fontFamilyCombo.addItem("Segoe UI", 2);
+  fontFamilyCombo.addItem("Bahnschrift", 3);
+  fontFamilyCombo.addItem("Trebuchet MS", 4);
+  fontFamilyCombo.addItem("Georgia", 5);
+  fontFamilyCombo.addItem("Consolas", 6);
+  {
+    const auto fam = ThemeManager::getInstance().getFontFamily();
+    int sel = 1;
+    if (fam == "Segoe UI") sel = 2;
+    else if (fam == "Bahnschrift") sel = 3;
+    else if (fam == "Trebuchet MS") sel = 4;
+    else if (fam == "Georgia") sel = 5;
+    else if (fam == "Consolas") sel = 6;
+    fontFamilyCombo.setSelectedId(sel, juce::dontSendNotification);
+  }
+  fontFamilyCombo.onChange = [this] {
+    static const char* const families[] = {"", "Segoe UI", "Bahnschrift",
+                                           "Trebuchet MS", "Georgia", "Consolas"};
+    const int id = fontFamilyCombo.getSelectedId();
+    if (id >= 1 && id <= 6)
+      ThemeManager::getInstance().setFontFamily(families[id - 1]);
+  };
+  addAndMakeVisible(fontFamilyCombo);
+
+  accentLabel.setFont(BoutiqueLookAndFeel::condensedFont(12.0f, 0.08f));
+  accentLabel.setJustificationType(juce::Justification::centredLeft);
+  addAndMakeVisible(accentLabel);
+  {
+    static const char* const names[] = {
+        "Cyan", "Ice", "Teal", "Sage", "Moss", "Olive", "Brass", "Amber",
+        "Clay", "Rose", "Mauve", "Plum", "Periwinkle", "Steel", "Slate",
+        "Graphite", "Sand", "Copper", "Coral", "Lilac"};
+    static const juce::uint32 swatches[] = {
+        0xFF3CC8FF, 0xFF8FD3E8, 0xFF3FA39B, 0xFF8FBF9F, 0xFF6F9B6A,
+        0xFF9A9A5B, 0xFFC9B98F, 0xFFFFB020, 0xFFD89A8C, 0xFFC98A96,
+        0xFFB08AB8, 0xFF8E6A9E, 0xFF9BA7E8, 0xFF7FA6BF, 0xFF6A7A8A,
+        0xFF9A9A9A, 0xFFC9B08A, 0xFFC98A5B, 0xFFE08A7A, 0xFFC0A8D8};
+    for (int i = 0; i < 20; ++i)
+      accentCombo.addItem(names[i], i + 1);
+    const auto cur = ThemeManager::getInstance().getAccentOverride();
+    for (int i = 0; i < 20; ++i)
+      if (cur == swatches[i])
+        accentCombo.setSelectedId(i + 1, juce::dontSendNotification);
+  }
+  accentCombo.onChange = [this] {
+    static const juce::uint32 swatches[] = {
+        0xFF3CC8FF, 0xFF8FD3E8, 0xFF3FA39B, 0xFF8FBF9F, 0xFF6F9B6A,
+        0xFF9A9A5B, 0xFFC9B98F, 0xFFFFB020, 0xFFD89A8C, 0xFFC98A96,
+        0xFFB08AB8, 0xFF8E6A9E, 0xFF9BA7E8, 0xFF7FA6BF, 0xFF6A7A8A,
+        0xFF9A9A9A, 0xFFC9B08A, 0xFFC98A5B, 0xFFE08A7A, 0xFFC0A8D8};
+    const int id = accentCombo.getSelectedId();
+    if (id >= 1 && id <= 20)
+      ThemeManager::getInstance().setAccentOverride(swatches[id - 1]);
+  };
+  addAndMakeVisible(accentCombo);
+
   textColorLabel.setFont(BoutiqueLookAndFeel::condensedFont(12.0f, 0.08f));
   textColorLabel.setJustificationType(juce::Justification::centredLeft);
   addAndMakeVisible(textColorLabel);
@@ -198,7 +258,7 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
 
   refreshInfo();
   updateStressTestButtonState();
-  setSize(396, 614);
+  setSize(396, 676);
 }
 
 void ConfigModalOverlay::updateStressTestButtonState() {
@@ -253,6 +313,16 @@ void ConfigModalOverlay::resized() {
   fontSizeCombo.setBounds(fontRow);
   area.removeFromTop(6);
 
+  auto familyRow = area.removeFromTop(26);
+  fontFamilyLabel.setBounds(familyRow.removeFromLeft(84));
+  fontFamilyCombo.setBounds(familyRow);
+  area.removeFromTop(6);
+
+  auto accentRow = area.removeFromTop(26);
+  accentLabel.setBounds(accentRow.removeFromLeft(84));
+  accentCombo.setBounds(accentRow);
+  area.removeFromTop(6);
+
   auto colRow = area.removeFromTop(26);
   textColorLabel.setBounds(colRow.removeFromLeft(84));
   textColorCustomBtn.setBounds(colRow.removeFromRight(30));
@@ -284,6 +354,8 @@ void ConfigModalOverlay::lookAndFeelChanged() {
   themeLabel.setColour(juce::Label::textColourId, t.engrave);
   uiScaleLabel.setColour(juce::Label::textColourId, t.engrave);
   fontSizeLabel.setColour(juce::Label::textColourId, t.engrave);
+  fontFamilyLabel.setColour(juce::Label::textColourId, t.engrave);
+  accentLabel.setColour(juce::Label::textColourId, t.engrave);
   textColorLabel.setColour(juce::Label::textColourId, t.engrave);
 }
 

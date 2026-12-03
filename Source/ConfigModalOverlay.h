@@ -40,6 +40,10 @@ private:
   juce::ComboBox uiScaleCombo;
   juce::Label fontSizeLabel{"fontSizeLabel", "TEXT SIZE"};
   juce::ComboBox fontSizeCombo;
+  juce::Label fontFamilyLabel{"fontFamilyLabel", "FONT"};
+  juce::ComboBox fontFamilyCombo;
+  juce::Label accentLabel{"accentLabel", "ACCENT"};
+  juce::ComboBox accentCombo;
   juce::Label textColorLabel{"textColorLabel", "TEXT COLOR"};
   juce::ComboBox textColorCombo;
   juce::TextButton textColorCustomBtn{"..."};
