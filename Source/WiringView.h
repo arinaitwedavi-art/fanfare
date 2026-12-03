@@ -216,7 +216,7 @@ private:
     const auto &t = ThemeManager::getInstance().active();
     juce::ignoreUnused(t);
 
-    const int n = FanfareConstants::kNumSlots;
+    const int n = juce::jmin(FanfareConstants::kNumSlots, engine.getNumSlots());
     const float margin = 24.0f;
     const float headerH = 62.0f;
     const float footer = 20.0f;
