@@ -1,5 +1,6 @@
 #include "RackSlotComponent.h"
 #include "ButtonRoles.h"
+#include "MidiFeedbackBus.h"
 #include "ThemeManager.h"
 #include "Logger.h"
 #include "IMidiNoteLearner.h"
@@ -524,6 +525,16 @@ RackSlotComponent::RackSlotComponent(RackSlot &s, int index, juce::LookAndFeel &
         iemSlider.setValue(val, juce::dontSendNotification);
       }
     }
+    // Two-way sync: tell the MIDI Surface app where this fader now sits.
+    const int fbCh = slot.getMidiChannelOverride() > 0
+                         ? slot.getMidiChannelOverride()
+                         : 1;
+    const int ccVal = juce::jlimit(0, 127, juce::roundToInt(val * 127.0f));
+    auto &fb = Fanfare::MidiFeedbackBus::getInstance();
+    if (faderTarget != FaderTarget::Iem && slot.getFohCC() >= 0)
+      fb.push(fbCh, slot.getFohCC(), ccVal);
+    if (faderTarget != FaderTarget::Foh && slot.getIemCC() >= 0)
+      fb.push(fbCh, slot.getIemCC(), ccVal);
   };
 
   addAndMakeVisible(iemSlider);
@@ -652,6 +663,14 @@ RackSlotComponent::RackSlotComponent(RackSlot &s, int index, juce::LookAndFeel &
     slot.setBypass(m);
     if (onBypassChanged)
       onBypassChanged(m);
+    // Two-way sync: reflect the mute on the MIDI Surface app.
+    if (slot.getMuteCC() >= 0) {
+      const int fbCh = slot.getMidiChannelOverride() > 0
+                           ? slot.getMidiChannelOverride()
+                           : 1;
+      Fanfare::MidiFeedbackBus::getInstance().push(
+          fbCh, slot.getMuteCC(), m ? 127 : 0);
+    }
   };
   bypassButton.addMouseListener(&longPressListener, false);
 

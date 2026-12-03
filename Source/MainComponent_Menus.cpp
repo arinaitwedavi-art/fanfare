@@ -53,6 +53,21 @@ void MainComponent::showEngineTuningModal() {
                                     juce::jmin(getHeight() - 32, 560));
 }
 
+void MainComponent::showWiringView() {
+  // Wiring is an edit-mode tool; it never appears during a live set.
+  if (liveMode)
+    return;
+  if (wiringOverlay)
+    wiringOverlay.reset();
+  wiringOverlay = std::make_unique<Fanfare::WiringView>(engine, [this] {
+    wiringOverlay.reset();
+    resized();
+  });
+  addAndMakeVisible(wiringOverlay.get());
+  wiringOverlay->setBounds(getLocalBounds().reduced(24));
+  wiringOverlay->toFront(true);
+}
+
 void MainComponent::showAboutDialog() {
   auto *w = new juce::AlertWindow("About Surface", "",
                                   juce::MessageBoxIconType::InfoIcon);
@@ -643,6 +658,9 @@ enum MenuIds {
   miScan,
   miResetAudio,
   miSettings,
+  miWiring = 210,
+  miFeedbackOff = 219,
+  miFeedbackBase = 220, // + MIDI output index
   miNotepad = 300,
   miInspector,
   miRigDoctor,
@@ -789,6 +807,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
     m.addItem(menuItem(miCompact, "Stage compact (collapse muted channels)", {},
                        autoCollapseToggle.getToggleState()));
     m.addItem(menuItem(miLiveMode, "Live mode", "Ctrl+L", liveMode));
+    m.addItem(menuItem(miWiring, "Wiring (patch bay)...", {}, false, !liveMode));
     m.addItem(menuItem(miShowToolRail, "Show tool rail", {},
                        showToolRail && !liveMode));
     m.addItem(menuItem(miShowSceneBar, "Show scene bar", {}, showSceneBar));
@@ -809,6 +828,16 @@ juce::PopupMenu MainComponent::getMenuForIndex(int topLevelMenuIndex,
       accents.addItem(menuItem(miAccentBase + i, kAccentNames[i], {},
                                currentAccent == kAccentSwatches[i]));
     m.addSubMenu("Accent", accents);
+
+    // Two-way sync: which MIDI output carries CC feedback to the Surface app.
+    juce::PopupMenu fb;
+    fb.addItem(menuItem(miFeedbackOff, "Off", {}, !feedbackEnabled));
+    const auto fbDevices = juce::MidiOutput::getAvailableDevices();
+    for (int i = 0; i < fbDevices.size(); ++i)
+      fb.addItem(menuItem(miFeedbackBase + i, fbDevices[i].name, {},
+                          feedbackEnabled &&
+                              feedbackDeviceId == fbDevices[i].identifier));
+    m.addSubMenu("MIDI feedback (Surface app)", fb);
     break;
   }
   case 2: // Rig
@@ -973,6 +1002,12 @@ void MainComponent::menuItemSelected(int id, int) {
   case miSettings:
     showConfigOverlay();
     break;
+  case miWiring:
+    showWiringView();
+    break;
+  case miFeedbackOff:
+    setFeedbackDevice({}, false);
+    break;
   case miNotepad:
     showGigNotepadWindow();
     break;
@@ -1019,6 +1054,12 @@ void MainComponent::menuItemSelected(int id, int) {
     showAboutDialog();
     break;
   default:
+    if (id >= miFeedbackBase && id < miFeedbackBase + 64) {
+      const auto outs = juce::MidiOutput::getAvailableDevices();
+      const int idx = id - miFeedbackBase;
+      if (idx >= 0 && idx < outs.size())
+        setFeedbackDevice(outs[idx].identifier, true);
+    }
     break;
   }
 }

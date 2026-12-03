@@ -72,6 +72,13 @@ MainComponent::MainComponent() {
   loadEngineTuningSettings();
   applyEngineTuningSettings();
 
+  // MIDI feedback (two-way sync) preferences.
+  feedbackEnabled = Fanfare::AppSettings::getInstance().getBool(
+      "midiFeedbackEnabled", false);
+  feedbackDeviceId = Fanfare::AppSettings::getInstance().getString(
+      "midiFeedbackDevice", {});
+  openFeedbackOutput();
+
   if constexpr (FanfareConstants::kWorkingSetLockEnabled) {
     // Lock a generous working set minimum so Windows cannot page out VST sample
     // libraries when other applications demand RAM. The 2 GB max we used before
@@ -1312,6 +1319,68 @@ void MainComponent::saveConfirmOverwritePreference() const {
                                               confirmOverwriteOnSave);
 }
 
+void MainComponent::openFeedbackOutput() {
+  feedbackMidiOut.reset();
+  if (!feedbackEnabled || feedbackDeviceId.isEmpty())
+    return;
+  feedbackMidiOut = juce::MidiOutput::openDevice(feedbackDeviceId);
+  if (feedbackMidiOut == nullptr)
+    LOG_WARN("MIDI feedback: could not open output " + feedbackDeviceId);
+}
+
+void MainComponent::setFeedbackDevice(const juce::String &identifier,
+                                      bool enabled) {
+  feedbackDeviceId = identifier;
+  feedbackEnabled = enabled;
+  saveFeedbackSettings();
+  openFeedbackOutput();
+}
+
+void MainComponent::saveFeedbackSettings() const {
+  auto &s = Fanfare::AppSettings::getInstance();
+  s.setBool("midiFeedbackEnabled", feedbackEnabled);
+  s.setString("midiFeedbackDevice", feedbackDeviceId);
+}
+
+void MainComponent::pollParameterFeedback() {
+  if (feedbackMidiOut == nullptr)
+    return;
+  static juce::uint32 lastPoll = 0;
+  const auto now = juce::Time::getMillisecondCounter();
+  if (now - lastPoll < 100)
+    return;
+  lastPoll = now;
+
+  auto &fb = Fanfare::MidiFeedbackBus::getInstance();
+  for (int i = 0; i < engine.getNumSlots(); ++i) {
+    auto *slot = engine.getSlot(i);
+    if (slot == nullptr)
+      continue;
+    const int ch = slot->getMidiChannelOverride() > 0
+                       ? slot->getMidiChannelOverride()
+                       : 1;
+    for (const auto &kv : slot->getCCMappings()) {
+      const auto &m = kv.second;
+      if (m.cachedParam == nullptr)
+        continue;
+      float norm = m.cachedParam->getValue();
+      const float span = m.maxValue - m.minValue;
+      if (std::abs(span) > 1.0e-6f)
+        norm = (norm - m.minValue) / span;
+      norm = juce::jlimit(0.0f, 1.0f, norm);
+      if (m.invert)
+        norm = 1.0f - norm;
+      const int ccVal = juce::jlimit(0, 127, juce::roundToInt(norm * 127.0f));
+      const juce::String key = juce::String(i) + ":" + juce::String(kv.first);
+      auto it = lastParamFeedback.find(key);
+      if (it != lastParamFeedback.end() && it->second == ccVal)
+        continue;
+      lastParamFeedback[key] = ccVal;
+      fb.push(ch, kv.first, ccVal);
+    }
+  }
+}
+
 void MainComponent::savePreferredStripWidth() const {
   Fanfare::AppSettings::getInstance().setInt("preferredStripWidth",
                                              preferredExpandedWidth);
@@ -2173,6 +2242,8 @@ void MainComponent::resized() {
   if (engineTuningModal)
     engineTuningModal->centreWithSize(juce::jmin(getWidth() - 32, 640),
                                       juce::jmin(getHeight() - 32, 560));
+  if (wiringOverlay)
+    wiringOverlay->setBounds(getLocalBounds().reduced(24));
   if (configOverlay)
     configOverlay->centreWithSize(
         juce::jmin(getWidth() - 28, configOverlay->getWidth()),
@@ -2295,6 +2366,16 @@ void MainComponent::reportAudioJitter() {
 }
 
 void MainComponent::timerCallback() {
+  // Two-way sync: flush any queued CC feedback to the MIDI Surface app.
+  if (feedbackMidiOut != nullptr) {
+    Fanfare::MidiFeedbackBus::getInstance().drain(
+        [this](int channel, int cc, int value) {
+          if (feedbackMidiOut != nullptr)
+            feedbackMidiOut->sendMessageNow(
+                juce::MidiMessage::controllerEvent(channel, cc, value));
+        });
+    pollParameterFeedback();
+  }
 #ifdef _WIN32
   if (const int mmcssCode =
           rtMmcssStatus.exchange(0, std::memory_order_relaxed)) {

@@ -24,6 +24,7 @@
 #include "Logger.h"
 #include "LibraryPanel.h"
 #include "MidiLearnBus.h"
+#include "MidiFeedbackBus.h"
 #include "MidiMonitorComponent.h"
 #include "NoteRangeComponent.h"
 #include "IMidiNoteLearner.h"
@@ -40,6 +41,7 @@
 #include "UpdateChecker.h"
 #include "WlanScanGuard.h"
 #include "ToolRail.h"
+#include "WiringView.h"
 #include "QueueTilesPanel.h"
 #include "SnapshotRailComponent.h"
 #include "StartupWelcomeModal.h"
@@ -124,6 +126,10 @@ public:
   void saveCurrentSong();
   void saveSongAs();
   void saveConfirmOverwritePreference() const;
+  void openFeedbackOutput();
+  void setFeedbackDevice(const juce::String &identifier, bool enabled);
+  void saveFeedbackSettings() const;
+  void pollParameterFeedback();
   void saveProgramChangeModePreference() const;
   void showClickPopover();
   void showBackupKeyboardDialog();
@@ -220,11 +226,13 @@ private:
   std::unique_ptr<MissingPluginsToast> missingPluginsToast;
   std::unique_ptr<ConfigModalOverlay> configOverlay;
   std::unique_ptr<EngineTuningModal> engineTuningModal;
+  std::unique_ptr<Fanfare::WiringView> wiringOverlay;
   EngineTuningModal::Settings engineTuningSettings;
   bool hasExplicitPCoresSetting = false;
 
   void suppressGlitchDetectionForMs(int durationMs) noexcept;
   void showEngineTuningModal();
+  void showWiringView();
   void applyEngineTuningSettings();
   void loadEngineTuningSettings();
   void saveEngineTuningSettings();
@@ -401,6 +409,11 @@ private:
   juce::Label setupNameLabel{"setupNameLabel", "No song loaded"};
   juce::File currentRigFile;
   bool confirmOverwriteOnSave = true;
+  // Outgoing CC feedback for the MIDI Surface app.
+  std::unique_ptr<juce::MidiOutput> feedbackMidiOut;
+  juce::String feedbackDeviceId;
+  bool feedbackEnabled = false;
+  std::map<juce::String, int> lastParamFeedback;
   juce::ToggleButton freshBuildToggle{"CLEAN SLATE"};
   juce::ToggleButton autoCollapseToggle{"STAGE COMPACT"};
   juce::Label stripWidthLabel{"wLabel", "STRIP WIDTH"};

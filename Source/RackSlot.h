@@ -10,6 +10,7 @@
 #pragma once
 
 #include "Logger.h"
+#include "MidiFeedbackBus.h"
 #include "ChannelStripProcessor.h"
 #include "SimpleArpeggiator.h"
 #include "OctaveHarmonizer.h"
@@ -2209,6 +2210,11 @@ public:
         continue;
       int ccNum = msg.getControllerNumber();
       int ccVal = msg.getControllerValue();
+
+        // Remember hardware-originated CCs so the feedback path never echoes
+        // the value the device just sent back to it.
+        MidiFeedbackBus::getInstance().noteIncoming(msg.getChannel(), ccNum,
+                                                    ccVal);
 
         // FOH Level Control
         if (fohCC.load() >= 0 && ccNum == fohCC.load()) {
