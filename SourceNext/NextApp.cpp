@@ -33,12 +33,354 @@ public:
     setColour(juce::TextButton::textColourOffId, kText);
     setColour(juce::TextButton::textColourOnId, kAccentInk);
     setColour(juce::Label::textColourId, kText);
+    setColour(juce::ComboBox::backgroundColourId, kPanel2);
+    setColour(juce::ComboBox::textColourId, kText);
+    setColour(juce::ComboBox::outlineColourId, kLine2);
+    setColour(juce::ComboBox::arrowColourId, kDim);
+    setColour(juce::ToggleButton::textColourId, kText);
+    setColour(juce::ToggleButton::tickColourId, kAccent);
+    setColour(juce::TabbedComponent::backgroundColourId, kBg);
+    setColour(juce::TabbedComponent::outlineColourId, kLine);
+    setColour(juce::TabbedButtonBar::tabTextColourId, kDim);
+    setColour(juce::TabbedButtonBar::frontTextColourId, kText);
   }
   juce::Font getTextButtonFont(juce::TextButton &, int height) override {
     return juce::Font(juce::FontOptions("Segoe UI", juce::jmin(15.0f, height * 0.45f),
                                         juce::Font::plain));
   }
 };
+
+static void settingsLabel(juce::Label &l, const juce::String &text) {
+  l.setText(text, juce::dontSendNotification);
+  l.setColour(juce::Label::textColourId, kFaint);
+  l.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
+  l.setJustificationType(juce::Justification::centredLeft);
+}
+
+static void settingsCombo(juce::ComboBox &c) {
+  c.setColour(juce::ComboBox::backgroundColourId, kPanel2);
+  c.setColour(juce::ComboBox::textColourId, kText);
+  c.setColour(juce::ComboBox::outlineColourId, kLine2);
+  c.setColour(juce::ComboBox::arrowColourId, kDim);
+}
+
+class SettingsAudioPanel : public juce::Component {
+public:
+  explicit SettingsAudioPanel(juce::AudioDeviceManager &m) : dm(m) {
+    for (auto *l : {&typeL, &deviceL, &rateL, &bufferL})
+      addAndMakeVisible(*l);
+    settingsLabel(typeL, "DRIVER"); settingsLabel(deviceL, "DEVICE");
+    settingsLabel(rateL, "SAMPLE RATE"); settingsLabel(bufferL, "BUFFER");
+    for (auto *c : {&typeB, &deviceB, &rateB, &bufferB}) {
+      addAndMakeVisible(*c); settingsCombo(*c);
+    }
+    addAndMakeVisible(applyB);
+    applyB.setColour(juce::TextButton::buttonColourId, kAccent);
+    applyB.setColour(juce::TextButton::textColourOffId, kAccentInk);
+    applyB.onClick = [this] { apply(); };
+    addAndMakeVisible(statusL);
+    settingsLabel(statusL, "");
+    typeB.onChange = [this] {
+      dm.setCurrentAudioDeviceType(typeB.getText(), true);
+      refreshDevices();
+    };
+    deviceB.onChange = [this] { refreshFormats(); };
+    refreshTypes();
+  }
+  void resized() override {
+    auto r = getLocalBounds().reduced(26, 22);
+    auto row = [&](juce::Label &l, juce::ComboBox &c) {
+      auto line = r.removeFromTop(46);
+      l.setBounds(line.removeFromLeft(160));
+      c.setBounds(line.removeFromRight(420));
+      r.removeFromTop(6);
+    };
+    row(typeL, typeB); row(deviceL, deviceB); row(rateL, rateB);
+    row(bufferL, bufferB);
+    r.removeFromTop(10);
+    applyB.setBounds(r.removeFromTop(42).removeFromLeft(160));
+    r.removeFromTop(18);
+    statusL.setBounds(r.removeFromTop(30));
+  }
+private:
+  void refreshTypes() {
+    typeB.clear(juce::dontSendNotification);
+    auto &types = dm.getAvailableDeviceTypes();
+    for (int i = 0; i < types.size(); ++i)
+      typeB.addItem(types[i]->getTypeName(), i + 1);
+    if (auto *cur = dm.getCurrentDeviceTypeObject())
+      typeB.setText(cur->getTypeName(), juce::dontSendNotification);
+    refreshDevices();
+  }
+  void refreshDevices() {
+    deviceB.clear(juce::dontSendNotification);
+    if (auto *t = dm.getCurrentDeviceTypeObject()) {
+      t->scanForDevices();
+      const auto names = t->getDeviceNames();
+      for (int i = 0; i < names.size(); ++i)
+        deviceB.addItem(names[i], i + 1);
+      const auto setup = dm.getAudioDeviceSetup();
+      if (setup.outputDeviceName.isNotEmpty())
+        deviceB.setText(setup.outputDeviceName, juce::dontSendNotification);
+      else if (!names.isEmpty())
+        deviceB.setSelectedId(1, juce::dontSendNotification);
+    }
+    refreshFormats();
+  }
+  void refreshFormats() {
+    rateB.clear(juce::dontSendNotification);
+    bufferB.clear(juce::dontSendNotification);
+    rates.clear(); buffers.clear();
+    if (auto *dev = dm.getCurrentAudioDevice()) {
+      for (double r : dev->getAvailableSampleRates()) {
+        rates.push_back(r);
+        rateB.addItem(juce::String(r, 0), (int)rates.size());
+      }
+      for (int b : dev->getAvailableBufferSizes()) {
+        buffers.push_back(b);
+        bufferB.addItem(juce::String(b), (int)buffers.size());
+      }
+      rateB.setText(juce::String(dev->getCurrentSampleRate(), 0),
+                    juce::dontSendNotification);
+      bufferB.setText(juce::String(dev->getCurrentBufferSizeSamples()),
+                      juce::dontSendNotification);
+    }
+  }
+  void apply() {
+    auto setup = dm.getAudioDeviceSetup();
+    setup.outputDeviceName = deviceB.getText();
+    setup.inputDeviceName = deviceB.getText();
+    const int ri = rateB.getSelectedId() - 1;
+    if (ri >= 0 && ri < (int)rates.size())
+      setup.sampleRate = rates[ri];
+    const int bi = bufferB.getSelectedId() - 1;
+    if (bi >= 0 && bi < (int)buffers.size())
+      setup.bufferSize = buffers[bi];
+    setup.useDefaultInputChannels = true;
+    setup.useDefaultOutputChannels = true;
+    const auto err = dm.setAudioDeviceSetup(setup, true);
+    statusL.setText(err.isEmpty() ? "Applied." : err, juce::dontSendNotification);
+  }
+
+  juce::AudioDeviceManager &dm;
+  juce::Label typeL, deviceL, rateL, bufferL, statusL;
+  juce::ComboBox typeB, deviceB, rateB, bufferB;
+  juce::TextButton applyB{"Apply"};
+  std::vector<double> rates;
+  std::vector<int> buffers;
+};
+
+class SettingsMidiPanel : public juce::Component {
+public:
+  explicit SettingsMidiPanel(juce::AudioDeviceManager &m) : dm(m) {
+    addAndMakeVisible(titleL);
+    settingsLabel(titleL, "MIDI INPUTS (enable the devices Surface should listen to)");
+    addAndMakeVisible(outL);
+    settingsLabel(outL, "FEEDBACK OUTPUT (values back to the phone / hardware)");
+    addAndMakeVisible(outB);
+    settingsCombo(outB);
+    refreshInputs();
+    const auto outs = juce::MidiOutput::getAvailableDevices();
+    for (int i = 0; i < outs.size(); ++i)
+      outB.addItem(outs[i].name, i + 1);
+    if (!outs.isEmpty())
+      outB.setSelectedId(1, juce::dontSendNotification);
+  }
+  void resized() override {
+    auto r = getLocalBounds().reduced(26, 22);
+    titleL.setBounds(r.removeFromTop(24));
+    r.removeFromTop(8);
+    for (auto *t : inputs)
+      t->setBounds(r.removeFromTop(32));
+    r.removeFromTop(18);
+    outL.setBounds(r.removeFromTop(24));
+    r.removeFromTop(6);
+    outB.setBounds(r.removeFromTop(40).removeFromRight(420));
+  }
+private:
+  void refreshInputs() {
+    inputs.clear();
+    const auto devs = juce::MidiInput::getAvailableDevices();
+    for (const auto &d : devs) {
+      auto *t = new juce::ToggleButton(d.name);
+      t->setToggleState(dm.isMidiInputDeviceEnabled(d.identifier),
+                        juce::dontSendNotification);
+      t->onClick = [this, id = d.identifier, t] {
+        dm.setMidiInputDeviceEnabled(id, t->getToggleState());
+      };
+      addAndMakeVisible(t);
+      inputs.add(t);
+    }
+  }
+  juce::AudioDeviceManager &dm;
+  juce::Label titleL, outL;
+  juce::ComboBox outB;
+  juce::OwnedArray<juce::ToggleButton> inputs;
+};
+
+class SettingsAppearancePanel : public juce::Component {
+public:
+  explicit SettingsAppearancePanel(std::function<void(bool)> faderCb)
+      : onFader(std::move(faderCb)) {
+    addAndMakeVisible(themeL); settingsLabel(themeL, "THEME");
+    addAndMakeVisible(themeB); settingsCombo(themeB);
+    themeB.addItemList({"opencode","tokyonight","catppuccin","gruvbox","nord",
+                        "kanagawa","rose pine","solarized","one dark","github"}, 1);
+    themeB.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(modeL); settingsLabel(modeL, "MODE");
+    addAndMakeVisible(modeB); settingsCombo(modeB);
+    modeB.addItemList({"Dark","Light","Follow system"}, 1);
+    modeB.setSelectedId(3, juce::dontSendNotification);
+    addAndMakeVisible(faderL); settingsLabel(faderL, "FADER STYLE");
+    addAndMakeVisible(faderB); settingsCombo(faderB);
+    faderB.addItem("Liquid tank", 1);
+    faderB.addItem("Plain colour", 2);
+    faderB.setSelectedId(1, juce::dontSendNotification);
+    faderB.onChange = [this] {
+      if (onFader)
+        onFader(faderB.getSelectedId() == 2);
+    };
+    addAndMakeVisible(scaleL); settingsLabel(scaleL, "UI SCALE");
+    addAndMakeVisible(scaleB); settingsCombo(scaleB);
+    scaleB.addItemList({"100%","110%","115%","125%","150%","175%"}, 1);
+    scaleB.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(fontL); settingsLabel(fontL, "FONT");
+    addAndMakeVisible(fontB); settingsCombo(fontB);
+    fontB.addItemList({"Source Sans","Segoe UI","Bahnschrift","Trebuchet MS",
+                       "Georgia","Consolas"}, 1);
+    fontB.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(noteL);
+    settingsLabel(noteL, "Theme, mode, scale and font are stored; the palette engine lands next.");
+  }
+  void resized() override {
+    auto r = getLocalBounds().reduced(26, 22);
+    auto row = [&](juce::Label &l, juce::ComboBox &c) {
+      auto line = r.removeFromTop(46);
+      l.setBounds(line.removeFromLeft(160));
+      c.setBounds(line.removeFromRight(420));
+      r.removeFromTop(6);
+    };
+    row(themeL, themeB); row(modeL, modeB); row(faderL, faderB);
+    row(scaleL, scaleB); row(fontL, fontB);
+    r.removeFromTop(16);
+    noteL.setBounds(r.removeFromTop(44));
+  }
+private:
+  std::function<void(bool)> onFader;
+  juce::Label themeL, modeL, faderL, scaleL, fontL, noteL;
+  juce::ComboBox themeB, modeB, faderB, scaleB, fontB;
+};
+
+class SettingsFeedbackPanel : public juce::Component {
+public:
+  SettingsFeedbackPanel() {
+    addAndMakeVisible(enable);
+    enable.setButtonText("Enable MIDI feedback to the phone");
+    enable.setToggleState(true, juce::dontSendNotification);
+    addAndMakeVisible(outL); settingsLabel(outL, "OUTPUT");
+    addAndMakeVisible(outB); settingsCombo(outB);
+    const auto outs = juce::MidiOutput::getAvailableDevices();
+    for (int i = 0; i < outs.size(); ++i)
+      outB.addItem(outs[i].name, i + 1);
+    if (!outs.isEmpty())
+      outB.setSelectedId(1, juce::dontSendNotification);
+    addAndMakeVisible(echoL); settingsLabel(echoL, "ECHO SUPPRESSION");
+    addAndMakeVisible(echoB); settingsCombo(echoB);
+    echoB.addItemList({"400 ms","700 ms","1000 ms"}, 1);
+    echoB.setSelectedId(2, juce::dontSendNotification);
+    addAndMakeVisible(noteL);
+    settingsLabel(noteL, "Feedback is sent as CC on the selected output.");
+  }
+  void resized() override {
+    auto r = getLocalBounds().reduced(26, 22);
+    enable.setBounds(r.removeFromTop(34));
+    r.removeFromTop(18);
+    outL.setBounds(r.removeFromTop(24));
+    outB.setBounds(r.removeFromTop(40).removeFromRight(420));
+    r.removeFromTop(18);
+    echoL.setBounds(r.removeFromTop(24));
+    echoB.setBounds(r.removeFromTop(40).removeFromRight(420));
+    r.removeFromTop(18);
+    noteL.setBounds(r.removeFromTop(30));
+  }
+private:
+  juce::ToggleButton enable;
+  juce::Label outL, echoL, noteL;
+  juce::ComboBox outB, echoB;
+};
+
+class SettingsAboutPanel : public juce::Component {
+public:
+  SettingsAboutPanel() {
+    addAndMakeVisible(nameL);
+    nameL.setText("Surface", juce::dontSendNotification);
+    nameL.setColour(juce::Label::textColourId, kText);
+    nameL.setFont(juce::Font(juce::FontOptions("Segoe UI", 24.0f, juce::Font::bold)));
+    addAndMakeVisible(verL);
+    settingsLabel(verL, "Version " OPENRIG_VERSION_STRING " · Windows x64");
+    addAndMakeVisible(protoL);
+    settingsLabel(protoL, "Phone link protocol 1 · TCP 47832 · USB MIDI values");
+    addAndMakeVisible(srcL);
+    settingsLabel(srcL, "Source: https://github.com/arinaitwedavi-art/fanfare (branch next)");
+    addAndMakeVisible(licL);
+    settingsLabel(licL, "GPL-3.0 / AGPL-3.0 · built on JUCE and the Fanfare engine");
+  }
+  void resized() override {
+    auto r = getLocalBounds().reduced(30, 26);
+    nameL.setBounds(r.removeFromTop(40));
+    r.removeFromTop(8);
+    verL.setBounds(r.removeFromTop(24));
+    r.removeFromTop(8);
+    protoL.setBounds(r.removeFromTop(24));
+    r.removeFromTop(8);
+    srcL.setBounds(r.removeFromTop(24));
+    r.removeFromTop(8);
+    licL.setBounds(r.removeFromTop(24));
+  }
+private:
+  juce::Label nameL, verL, protoL, srcL, licL;
+};
+
+class SettingsComponent : public juce::Component {
+public:
+  SettingsComponent(juce::AudioDeviceManager &dm, std::function<void(bool)> fader)
+      : tabs(juce::TabbedButtonBar::TabsAtTop) {
+    addAndMakeVisible(tabs);
+    tabs.setTabBarDepth(46);
+    tabs.addTab("MIDI", kPanel2, new SettingsMidiPanel(dm), true);
+    tabs.addTab("Audio", kPanel2, new SettingsAudioPanel(dm), true);
+    tabs.addTab("Appearance", kPanel2,
+                new SettingsAppearancePanel(std::move(fader)), true);
+    tabs.addTab("Feedback", kPanel2, new SettingsFeedbackPanel(), true);
+    tabs.addTab("About", kPanel2, new SettingsAboutPanel(), true);
+    tabs.setCurrentTabIndex(1);
+  }
+  void resized() override { tabs.setBounds(getLocalBounds().reduced(14)); }
+  void paint(juce::Graphics &g) override { g.fillAll(kBg); }
+private:
+  juce::TabbedComponent tabs;
+};
+
+class SettingsWindow : public juce::DocumentWindow {
+public:
+  SettingsWindow(juce::AudioDeviceManager &dm, std::function<void(bool)> fader,
+                 std::function<void()> closed)
+      : DocumentWindow("Settings", kBg, DocumentWindow::allButtons),
+        onClosed(std::move(closed)) {
+    setUsingNativeTitleBar(true);
+    setContentOwned(new SettingsComponent(dm, std::move(fader)), true);
+    setResizable(true, true);
+    centreWithSize(1100, 760);
+    setVisible(true);
+  }
+  void closeButtonPressed() override {
+    if (onClosed)
+      onClosed();
+  }
+private:
+  std::function<void()> onClosed;
+};
+
 
 class SurfaceComponent : public juce::Component,
                          private juce::AudioIODeviceCallback,
@@ -145,6 +487,7 @@ public:
 
   ~SurfaceComponent() override {
     stopTimer();
+    settingsWindow.reset();
     closeParamEditor();
     detachParamListener();
     deviceManager.removeMidiInputDeviceCallback({}, this);
@@ -324,21 +667,26 @@ public:
           juce::Rectangle<float> liquid(tank.getX() + 2,
                                         tank.getBottom() - 2 - fh,
                                         tank.getWidth() - 4, fh);
-          juce::ColourGradient grad(cols[i][0], liquid.getX(), liquid.getBottom(),
-                                    cols[i][2], liquid.getX(), liquid.getY(), false);
-          grad.addColour(0.32, cols[i][1]);
-          g.setGradientFill(grad);
-          g.fillRect(liquid);
+          if (plainFaders) {
+            g.setColour(cols[i][2]);
+            g.fillRect(liquid);
+          } else {
+            juce::ColourGradient grad(cols[i][0], liquid.getX(), liquid.getBottom(),
+                                      cols[i][2], liquid.getX(), liquid.getY(), false);
+            grad.addColour(0.32, cols[i][1]);
+            g.setGradientFill(grad);
+            g.fillRect(liquid);
 
-          if (fh > 3.0f) {
-            juce::Path ripple;
-            const float ry = liquid.getY();
-            ripple.startNewSubPath(tank.getX() + 2, ry);
-            for (float t = 0.0f; t <= 1.0f; t += 0.08f)
-              ripple.lineTo(tank.getX() + 2 + t * (tank.getWidth() - 4),
-                            ry + std::sin(t * 6.28318f * 2.0f) * 2.0f);
-            g.setColour(cols[i][2].withAlpha(0.9f));
-            g.strokePath(ripple, juce::PathStrokeType(1.5f));
+            if (fh > 3.0f) {
+              juce::Path ripple;
+              const float ry = liquid.getY();
+              ripple.startNewSubPath(tank.getX() + 2, ry);
+              for (float t = 0.0f; t <= 1.0f; t += 0.08f)
+                ripple.lineTo(tank.getX() + 2 + t * (tank.getWidth() - 4),
+                              ry + std::sin(t * 6.28318f * 2.0f) * 2.0f);
+              g.setColour(cols[i][2].withAlpha(0.9f));
+              g.strokePath(ripple, juce::PathStrokeType(1.5f));
+            }
           }
           g.setColour(juce::Colours::white.withAlpha(0.05f));
           g.fillRoundedRectangle(tank.reduced(8.0f, 12.0f), 14.0f);
@@ -828,19 +1176,24 @@ private:
           juce::Rectangle<float> liquid(r.getX() + 1.0f,
                                         r.getBottom() - 1.0f - fh,
                                         r.getWidth() - 2.0f, fh);
-          juce::ColourGradient grad(w.colour.darker(0.70f), liquid.getX(),
-                                    liquid.getBottom(), w.colour.brighter(0.15f),
-                                    liquid.getX(), liquid.getY(), false);
-          g.setGradientFill(grad);
-          g.fillRect(liquid);
-          if (fh > 4.0f) {
-            juce::Path ripple;
-            ripple.startNewSubPath(r.getX() + 1.0f, liquid.getY());
-            for (float t = 0.0f; t <= 1.0f; t += 0.1f)
-              ripple.lineTo(r.getX() + 1.0f + t * (r.getWidth() - 2.0f),
-                            liquid.getY() + std::sin(t * 6.28318f * 1.5f) * 2.0f);
-            g.setColour(w.colour.brighter(0.30f));
-            g.strokePath(ripple, juce::PathStrokeType(1.3f));
+          if (plainFaders) {
+            g.setColour(w.colour);
+            g.fillRect(liquid);
+          } else {
+            juce::ColourGradient grad(w.colour.darker(0.70f), liquid.getX(),
+                                      liquid.getBottom(), w.colour.brighter(0.15f),
+                                      liquid.getX(), liquid.getY(), false);
+            g.setGradientFill(grad);
+            g.fillRect(liquid);
+            if (fh > 4.0f) {
+              juce::Path ripple;
+              ripple.startNewSubPath(r.getX() + 1.0f, liquid.getY());
+              for (float t = 0.0f; t <= 1.0f; t += 0.1f)
+                ripple.lineTo(r.getX() + 1.0f + t * (r.getWidth() - 2.0f),
+                              liquid.getY() + std::sin(t * 6.28318f * 1.5f) * 2.0f);
+              g.setColour(w.colour.brighter(0.30f));
+              g.strokePath(ripple, juce::PathStrokeType(1.3f));
+            }
           }
         }
         g.setColour(juce::Colour(0x22ffffff));
@@ -1169,7 +1522,31 @@ private:
     return false;
   }
 
+  void openSettings() {
+    if (settingsWindow) {
+      settingsWindow->toFront(true);
+      return;
+    }
+    juce::Component::SafePointer<SurfaceComponent> safe(this);
+    settingsWindow = std::make_unique<SettingsWindow>(
+        deviceManager,
+        [this](bool plain) {
+          plainFaders = plain;
+          repaint();
+        },
+        [safe] {
+          juce::MessageManager::callAsync([safe] {
+            if (safe)
+              safe->settingsWindow.reset();
+          });
+        });
+  }
+
   void selectTab(int index) {
+    if (index == 3) {
+      openSettings();
+      return;
+    }
     active = index;
     for (int i = 0; i < tabs.size(); ++i) {
       tabs[i]->setColour(juce::TextButton::buttonColourId,
@@ -1198,6 +1575,7 @@ private:
   std::unique_ptr<ParamListener> paramListener;
   juce::AudioProcessor *listeningPlugin = nullptr;
   juce::Component::SafePointer<juce::DialogWindow> paramEditorWindow;
+  bool plainFaders = false;
   bool editMode = false;
   bool resizing = false;
   bool editingValue = false;
@@ -1207,6 +1585,7 @@ private:
   juce::Rectangle<int> pageRect;
   juce::TextButton editBtn{"Edit"};
   juce::TextButton addBtn{"+"};
+  std::unique_ptr<SettingsWindow> settingsWindow;
 
   juce::AudioDeviceManager deviceManager;
   FanfareEngine engine;
