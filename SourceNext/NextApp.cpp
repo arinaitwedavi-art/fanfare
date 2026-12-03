@@ -41,7 +41,8 @@ public:
 
 class SurfaceComponent : public juce::Component,
                          private juce::AudioIODeviceCallback,
-                         private juce::MidiInputCallback {
+                         private juce::MidiInputCallback,
+                         private juce::Timer {
 public:
   SurfaceComponent() {
     setOpaque(true);
@@ -60,6 +61,20 @@ public:
     }
     selectTab(0);
 
+    addAndMakeVisible(scanBtn);
+    scanBtn.onClick = [this] {
+      statusLabel.setText("Scanning VST3 folders...", juce::dontSendNotification);
+      engine.scanForPlugins();
+    };
+    addAndMakeVisible(pluginBox);
+    addAndMakeVisible(loadBtn);
+    loadBtn.onClick = [this] { loadSelectedPlugin(); };
+    addAndMakeVisible(statusLabel);
+    statusLabel.setColour(juce::Label::textColourId, kDim);
+    statusLabel.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+    statusLabel.setJustificationType(juce::Justification::centredLeft);
+    startTimer(500);
+
     // Audio + MIDI: the engine runs inside the audio callback. A plugin is
     // loaded in the next commit; for now this proves the device/engine path.
     deviceManager.initialise(2, 2, nullptr, true);
@@ -69,6 +84,7 @@ public:
   }
 
   ~SurfaceComponent() override {
+    stopTimer();
     deviceManager.removeMidiInputDeviceCallback({}, this);
     deviceManager.removeAudioCallback(this);
     engine.releaseAllPlugins();
@@ -145,14 +161,12 @@ public:
     g.setColour(kLine);
     g.drawRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f, 1.0f);
 
-    g.setColour(kDim);
-    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::plain)));
-    g.drawText("Wiring — MIDI In → plugin → Audio Out", page.reduced(48, 40),
-               juce::Justification::topLeft);
     g.setColour(kFaint);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 13.0f, juce::Font::plain)));
-    g.drawText("Milestone 1 shell. Engine, audio and the first plugin land next.",
-               page.reduced(48, 40).withTrimmedTop(32), juce::Justification::topLeft);
+    g.drawText("Wiring — MIDI In → plugin → Audio Out",
+               page.reduced(48, 40).withTrimmedTop(116), juce::Justification::topLeft);
+    g.drawText("Scan VST3, pick a plugin, Load, then play the keyboard.",
+               page.reduced(48, 40).withTrimmedTop(146), juce::Justification::topLeft);
 
     // ---- 36 px status ----
     auto status = getLocalBounds().removeFromBottom(36);
@@ -184,6 +198,13 @@ public:
       b->setBounds(x + 6, tabRow.getY() + 15, tabW - 12, 42);
       x += tabW;
     }
+
+    auto page = getLocalBounds().withTrimmedTop(96 + 72).withTrimmedBottom(36)
+                    .reduced(28, 10);
+    scanBtn.setBounds(page.getX() + 28, page.getY() + 26, 150, 40);
+    pluginBox.setBounds(page.getX() + 190, page.getY() + 26, 430, 40);
+    loadBtn.setBounds(page.getX() + 632, page.getY() + 26, 100, 40);
+    statusLabel.setBounds(page.getX() + 28, page.getY() + 78, 900, 28);
   }
 
 private:
@@ -208,6 +229,56 @@ private:
     midiCollector.handleIncomingMidiMessage(nullptr, message);
   }
 
+  // ---- plugin browser (milestone 3) ----
+  void timerCallback() override { refreshPluginList(); }
+
+  void refreshPluginList() {
+    const int n = engine.getNumAvailablePlugins();
+    if (n == lastPluginCount)
+      return;
+    lastPluginCount = n;
+
+    pluginBox.clear(juce::dontSendNotification);
+    int preferred = -1;
+    for (int i = 0; i < n; ++i) {
+      const auto name = engine.getAvailablePluginName(i);
+      pluginBox.addItem(name, i + 1);
+      if (preferred < 0 && name.containsIgnoreCase("MONTAGE"))
+        preferred = i;
+    }
+    if (n > 0)
+      pluginBox.setSelectedId((preferred >= 0 ? preferred : 0) + 1,
+                              juce::dontSendNotification);
+    statusLabel.setText(n > 0 ? juce::String(n) + " VST3 found. Pick one and Load."
+                              : "No VST3 found. Press Scan.",
+                        juce::dontSendNotification);
+    repaint();
+  }
+
+  void loadSelectedPlugin() {
+    const int idx = pluginBox.getSelectedId() - 1;
+    if (idx < 0 || idx >= engine.getNumAvailablePlugins()) {
+      statusLabel.setText("Pick a plugin first.", juce::dontSendNotification);
+      return;
+    }
+    if (auto *slot = engine.getSlot(0)) {
+      slot->setInputChannelIndex(0);
+      slot->setInputStereo(true);
+      slot->setFohLevel(0.8f);
+      slot->setIemLevel(0.8f);
+    }
+    const auto name = engine.getAvailablePluginName(idx);
+    statusLabel.setText("Loading " + name + "...", juce::dontSendNotification);
+    engine.loadPluginIntoSlot(0, 0, idx,
+                              [this, name](bool ok, const juce::String &error) {
+      juce::MessageManager::callAsync([this, ok, error, name] {
+        statusLabel.setText(ok ? ("Loaded " + name + ". Play the keyboard.")
+                               : ("Load failed: " + error),
+                            juce::dontSendNotification);
+      });
+    });
+  }
+
   void selectTab(int index) {
     active = index;
     for (int i = 0; i < tabs.size(); ++i) {
@@ -225,6 +296,11 @@ private:
   FanfareEngine engine;
   juce::MidiMessageCollector midiCollector;
   juce::MidiBuffer incomingMidi;
+  juce::TextButton scanBtn{"Scan VST3"};
+  juce::TextButton loadBtn{"Load"};
+  juce::ComboBox pluginBox;
+  juce::Label statusLabel;
+  int lastPluginCount = -1;
   juce::OwnedArray<juce::TextButton> tabs;
   juce::TextButton panic;
   int active = 0;
