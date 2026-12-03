@@ -14,6 +14,7 @@ static const juce::Colour kBg       { 0xff0b0b0d };
 static const juce::Colour kPanel    { 0xff151518 };
 static const juce::Colour kPanel2   { 0xff1d1d22 };
 static const juce::Colour kPanel3   { 0xff26262d };
+static const juce::Colour kPanel4   { 0xff303039 };
 static const juce::Colour kLine     { 0x12ffffff };
 static const juce::Colour kLine2    { 0x22ffffff };
 static const juce::Colour kText     { 0xfff4f4f6 };
@@ -44,6 +45,16 @@ class SurfaceComponent : public juce::Component,
                          private juce::MidiInputCallback,
                          private juce::Timer {
 public:
+  struct Widget {
+    enum Kind { Fader, Knob, Button, Label };
+    Kind kind = Fader;
+    juce::String id, label;
+    juce::Rectangle<float> b; // normalised 0..1 inside the page content
+    juce::Colour colour { 0xff5aa9ff };
+    float value = 0.5f;
+    bool toggle = false;
+  };
+
   SurfaceComponent() {
     setOpaque(true);
     setWantsKeyboardFocus(true);
@@ -784,16 +795,6 @@ private:
   }
 
   static constexpr const char *kTabs[4] = {"Wiring", "Mix", "Visual", "Settings"};
-
-  struct Widget {
-    enum Kind { Fader, Knob, Button, Label };
-    Kind kind = Fader;
-    juce::String id, label;
-    juce::Rectangle<float> b; // normalised 0..1 inside the page content
-    juce::Colour colour { 0xff5aa9ff };
-    float value = 0.5f;
-    bool toggle = false;
-  };
 
   std::vector<Widget> widgets;
   int selectedWidget = -1;
