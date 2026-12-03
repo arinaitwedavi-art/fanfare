@@ -75,6 +75,10 @@ public:
     statusLabel.setJustificationType(juce::Justification::centredLeft);
     startTimer(500);
 
+    const auto midiInputs = juce::MidiInput::getAvailableDevices();
+    midiDeviceName = midiInputs.isEmpty() ? "All MIDI inputs · 16 parts"
+                                         : midiInputs[0].name + " · 16 parts";
+
     // Audio + MIDI: the engine runs inside the audio callback. A plugin is
     // loaded in the next commit; for now this proves the device/engine path.
     deviceManager.initialise(2, 2, nullptr, true);
@@ -154,19 +158,78 @@ public:
     g.setColour(kPanel2);
     g.fillRoundedRectangle(pill, 25.0f);
 
-    // ---- page frame ----
+    // ---- page: flat Wiring canvas, no grid ----
     auto page = getLocalBounds().withTrimmedTop(96 + 72).withTrimmedBottom(36);
     g.setColour(kPanel);
     g.fillRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f);
     g.setColour(kLine);
     g.drawRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f, 1.0f);
 
+    auto card = [&](juce::Rectangle<int> r, const juce::String &title,
+                    const juce::String &subtitle, const juce::String &kind) {
+      g.setColour(kPanel2);
+      g.fillRoundedRectangle(r.toFloat(), 18.0f);
+      g.setColour(kLine2);
+      g.drawRoundedRectangle(r.toFloat(), 18.0f, 1.0f);
+      g.setColour(kText);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 18.0f, juce::Font::bold)));
+      g.drawText(title, r.reduced(20, 0).withTrimmedTop(16).withHeight(30),
+                 juce::Justification::topLeft);
+      g.setColour(kDim);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+      g.drawText(subtitle, r.reduced(20, 0).withTrimmedTop(50).withHeight(24),
+                 juce::Justification::topLeft);
+      g.setColour(kFaint);
+      g.setFont(juce::Font(juce::FontOptions("Segoe UI", 11.0f, juce::Font::plain)));
+      g.drawText(kind, r.reduced(20, 0).withTrimmedTop(16).withHeight(20),
+                 juce::Justification::topRight);
+    };
+
+    card(midiRect, "MIDI In",
+         midiDeviceName.isNotEmpty() ? midiDeviceName : "All MIDI inputs · 16 parts",
+         "MIDI in");
+    card(pluginRect, loadedPluginName.isNotEmpty() ? loadedPluginName : "Empty plugin",
+         "VST3 · instrument or effect", "Plugin");
+    card(outRect, "Audio Out",
+         audioDeviceName.isNotEmpty() ? audioDeviceName : "Main 1/2",
+         "Audio out");
+
+    auto cable = [&](juce::Point<float> a, juce::Point<float> b, juce::Colour colour) {
+      juce::Path p;
+      p.startNewSubPath(a);
+      const float dx = juce::jmax(40.0f, std::abs(b.x - a.x) * 0.5f);
+      p.cubicTo(a.x + dx, a.y, b.x - dx, b.y, b.x, b.y);
+      g.setColour(colour);
+      g.strokePath(p, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved,
+                                           juce::PathStrokeType::rounded));
+      juce::Path arrow;
+      arrow.addTriangle(b.x - 9.0f, b.y - 5.0f, b.x - 9.0f, b.y + 5.0f, b.x, b.y);
+      g.fillPath(arrow);
+    };
+
+    auto port = [&](juce::Point<float> p, juce::Colour colour) {
+      g.setColour(colour);
+      g.fillEllipse(p.x - 5.0f, p.y - 5.0f, 10.0f, 10.0f);
+      g.setColour(kPanel);
+      g.fillEllipse(p.x - 2.0f, p.y - 2.0f, 4.0f, 4.0f);
+    };
+
+    auto midiOut = juce::Point<float>((float)midiRect.getRight(), (float)midiRect.getCentreY());
+    auto pluginIn = juce::Point<float>((float)pluginRect.getX(), (float)pluginRect.getCentreY());
+    auto pluginOut = juce::Point<float>((float)pluginRect.getRight(), (float)pluginRect.getCentreY());
+    auto audioIn = juce::Point<float>((float)outRect.getX(), (float)outRect.getCentreY());
+    cable(midiOut, pluginIn, kAccent);
+    cable(pluginOut, audioIn, juce::Colour(0xff57c08a));
+    port(midiOut, kAccent);
+    port(pluginIn, kAccent);
+    port(pluginOut, juce::Colour(0xff57c08a));
+    port(audioIn, juce::Colour(0xff57c08a));
+
     g.setColour(kFaint);
-    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 13.0f, juce::Font::plain)));
-    g.drawText("Wiring — MIDI In → plugin → Audio Out",
-               page.reduced(48, 40).withTrimmedTop(116), juce::Justification::topLeft);
-    g.drawText("Scan VST3, pick a plugin, Load, then play the keyboard.",
-               page.reduced(48, 40).withTrimmedTop(146), juce::Justification::topLeft);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
+    g.drawText("Scan VST3, pick a plugin, Load. Drag a cable to disconnect.",
+               page.reduced(48, 24).removeFromBottom(22),
+               juce::Justification::centredLeft);
 
     // ---- 36 px status ----
     auto status = getLocalBounds().removeFromBottom(36);
@@ -201,18 +264,25 @@ public:
 
     auto page = getLocalBounds().withTrimmedTop(96 + 72).withTrimmedBottom(36)
                     .reduced(28, 10);
-    scanBtn.setBounds(page.getX() + 28, page.getY() + 26, 150, 40);
-    pluginBox.setBounds(page.getX() + 190, page.getY() + 26, 430, 40);
-    loadBtn.setBounds(page.getX() + 632, page.getY() + 26, 100, 40);
-    statusLabel.setBounds(page.getX() + 28, page.getY() + 78, 900, 28);
+    const int top = page.getY() + 110;
+    midiRect = { page.getX() + 70, top + 30, 280, 170 };
+    pluginRect = { page.getCentreX() - 170, top, 340, 220 };
+    outRect = { page.getRight() - 350, top + 30, 280, 170 };
+
+    scanBtn.setBounds(pluginRect.getX() + 20, pluginRect.getY() + 76, 96, 36);
+    pluginBox.setBounds(pluginRect.getX() + 126, pluginRect.getY() + 76, 194, 36);
+    loadBtn.setBounds(pluginRect.getX() + 20, pluginRect.getY() + 122, 80, 36);
+    statusLabel.setBounds(pluginRect.getX(), pluginRect.getBottom() + 8, 340, 24);
   }
 
 private:
   // ---- audio / MIDI ----
   void audioDeviceAboutToStart(juce::AudioIODevice *device) override {
+    audioDeviceName = device->getTypeName() + " · " + device->getName();
     midiCollector.reset(device->getCurrentSampleRate());
     engine.prepareToPlay(device->getCurrentBufferSizeSamples(),
                          device->getCurrentSampleRate());
+    juce::MessageManager::callAsync([this] { repaint(); });
   }
   void audioDeviceStopped() override {}
   void audioDeviceIOCallbackWithContext(
@@ -272,9 +342,12 @@ private:
     engine.loadPluginIntoSlot(0, 0, idx,
                               [this, name](bool ok, const juce::String &error) {
       juce::MessageManager::callAsync([this, ok, error, name] {
+        if (ok)
+          loadedPluginName = name;
         statusLabel.setText(ok ? ("Loaded " + name + ". Play the keyboard.")
                                : ("Load failed: " + error),
                             juce::dontSendNotification);
+        repaint();
       });
     });
   }
@@ -296,6 +369,8 @@ private:
   FanfareEngine engine;
   juce::MidiMessageCollector midiCollector;
   juce::MidiBuffer incomingMidi;
+  juce::Rectangle<int> midiRect, pluginRect, outRect;
+  juce::String midiDeviceName, audioDeviceName, loadedPluginName;
   juce::TextButton scanBtn{"Scan VST3"};
   juce::TextButton loadBtn{"Load"};
   juce::ComboBox pluginBox;
