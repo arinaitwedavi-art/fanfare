@@ -1,0 +1,227 @@
+/*
+  Surface Next — milestone 1 shell.
+  A new UI on the Fanfare engine. This first commit is the window, the 96 px
+  header, the centered pill tabs and the page frame. The engine/audio/plugin
+  path is added in the next commit.
+*/
+#include <JuceHeader.h>
+#include "Version.h"
+
+namespace surface {
+
+static const juce::Colour kBg       { 0xff0b0b0d };
+static const juce::Colour kPanel    { 0xff151518 };
+static const juce::Colour kPanel2   { 0xff1d1d22 };
+static const juce::Colour kPanel3   { 0xff26262d };
+static const juce::Colour kLine     { 0x12ffffff };
+static const juce::Colour kLine2    { 0x22ffffff };
+static const juce::Colour kText     { 0xfff4f4f6 };
+static const juce::Colour kDim      { 0xffa6a6ae };
+static const juce::Colour kFaint    { 0xff72727c };
+static const juce::Colour kAccent   { 0xff5aa9ff };
+static const juce::Colour kAccentInk{ 0xff06101e };
+static const juce::Colour kDanger   { 0xffc94a44 };
+
+class SurfaceLookAndFeel : public juce::LookAndFeel_V4 {
+public:
+  SurfaceLookAndFeel() {
+    setColour(juce::ResizableWindow::backgroundColourId, kBg);
+    setColour(juce::TextButton::buttonColourId, kPanel2);
+    setColour(juce::TextButton::buttonOnColourId, kAccent);
+    setColour(juce::TextButton::textColourOffId, kText);
+    setColour(juce::TextButton::textColourOnId, kAccentInk);
+    setColour(juce::Label::textColourId, kText);
+  }
+  juce::Font getTextButtonFont(juce::TextButton &, int height) override {
+    return juce::Font(juce::FontOptions("Segoe UI", juce::jmin(15.0f, height * 0.45f),
+                                        juce::Font::plain));
+  }
+};
+
+class SurfaceComponent : public juce::Component {
+public:
+  SurfaceComponent() {
+    setOpaque(true);
+    addAndMakeVisible(panic);
+    panic.setButtonText("PANIC");
+    panic.setColour(juce::TextButton::buttonColourId, kDanger);
+    panic.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    panic.onClick = [] {};
+
+    for (int i = 0; i < 4; ++i) {
+      auto *b = new juce::TextButton(kTabs[i]);
+      b->setClickingTogglesState(false);
+      b->onClick = [this, i] { selectTab(i); };
+      addAndMakeVisible(b);
+      tabs.add(b);
+    }
+    selectTab(0);
+  }
+
+  void paint(juce::Graphics &g) override {
+    g.fillAll(kBg);
+
+    // ---- 96 px header ----
+    auto header = getLocalBounds().removeFromTop(96);
+    g.setColour(kPanel);
+    g.fillRect(header);
+
+    // logo tile
+    auto logo = juce::Rectangle<int>(28, 29, 38, 38).toFloat();
+    g.setColour(kPanel2);
+    g.fillRoundedRectangle(logo, 10.0f);
+    g.setColour(kAccent);
+    juce::Path wave;
+    wave.startNewSubPath(logo.getX() + 9, logo.getCentreY() + 7);
+    wave.lineTo(logo.getX() + 14, logo.getCentreY() + 7);
+    wave.lineTo(logo.getX() + 14, logo.getCentreY() - 5);
+    wave.lineTo(logo.getX() + 19, logo.getCentreY() - 5);
+    wave.lineTo(logo.getX() + 19, logo.getCentreY() + 7);
+    wave.lineTo(logo.getX() + 24, logo.getCentreY() + 7);
+    wave.lineTo(logo.getX() + 24, logo.getCentreY() - 9);
+    wave.lineTo(logo.getX() + 29, logo.getCentreY() - 9);
+    g.strokePath(wave, juce::PathStrokeType(2.4f, juce::PathStrokeType::curved,
+                                            juce::PathStrokeType::rounded));
+
+    g.setColour(kText);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 20.0f, juce::Font::bold)));
+    g.drawText("Surface", 80, 30, 120, 36, juce::Justification::centredLeft);
+    g.setColour(kDim);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::plain)));
+    g.drawText("Sunday set", 196, 30, 160, 36, juce::Justification::centredLeft);
+
+    // metronome pill
+    auto metro = juce::Rectangle<int>(getWidth() - 520, 26, 190, 44).toFloat();
+    g.setColour(kPanel2);
+    g.fillRoundedRectangle(metro, 22.0f);
+    g.setColour(kText);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::bold)));
+    g.drawText("96", metro.toNearestInt().withTrimmedLeft(16).withWidth(40),
+               juce::Justification::centredLeft);
+    g.setColour(kDim);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+    g.drawText("BPM", metro.toNearestInt().withTrimmedLeft(54).withWidth(46),
+               juce::Justification::centredLeft);
+    g.setColour(kAccent);
+    g.drawText("▶", metro.toNearestInt().withTrimmedLeft(102).withWidth(24),
+               juce::Justification::centred);
+    g.setColour(kDim);
+    g.drawText("4/4", metro.toNearestInt().withTrimmedLeft(132).withWidth(50),
+               juce::Justification::centredLeft);
+
+    g.setColour(kDim);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
+    g.drawText("CPU 12%", getWidth() - 320, 30, 90, 36, juce::Justification::centredLeft);
+    g.drawText("6.4 ms", getWidth() - 230, 30, 90, 36, juce::Justification::centredLeft);
+
+    // ---- 72 px tab row ----
+    auto tabRow = juce::Rectangle<int>(0, 96, getWidth(), 72);
+    g.setColour(kBg);
+    g.fillRect(tabRow);
+    auto pill = juce::Rectangle<int>(getWidth() / 2 - 260, 96 + 11, 520, 50).toFloat();
+    g.setColour(kPanel2);
+    g.fillRoundedRectangle(pill, 25.0f);
+
+    // ---- page frame ----
+    auto page = getLocalBounds().withTrimmedTop(96 + 72).withTrimmedBottom(36);
+    g.setColour(kPanel);
+    g.fillRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f);
+    g.setColour(kLine);
+    g.drawRoundedRectangle(page.toFloat().reduced(28, 10), 22.0f, 1.0f);
+
+    g.setColour(kDim);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::plain)));
+    g.drawText("Wiring — MIDI In → plugin → Audio Out", page.reduced(48, 40),
+               juce::Justification::topLeft);
+    g.setColour(kFaint);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 13.0f, juce::Font::plain)));
+    g.drawText("Milestone 1 shell. Engine, audio and the first plugin land next.",
+               page.reduced(48, 40).withTrimmedTop(32), juce::Justification::topLeft);
+
+    // ---- 36 px status ----
+    auto status = getLocalBounds().removeFromBottom(36);
+    g.setColour(kPanel);
+    g.fillRect(status);
+    g.setColour(kLine);
+    g.fillRect(status.getX(), status.getY(), status.getWidth(), 1);
+    g.setColour(kDim);
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
+    g.drawText("● MIDI activity    Audio: ASIO · Focusrite    Latency 6.4 ms",
+               status.reduced(28, 0), juce::Justification::centredLeft);
+    g.drawText("21:14", status.reduced(28, 0), juce::Justification::centredRight);
+  }
+
+  void resized() override {
+    auto header = getLocalBounds().removeFromTop(96);
+    panic.setBounds(getWidth() - 120, 28, 92, 40);
+
+    auto tabRow = juce::Rectangle<int>(0, 96, getWidth(), 72);
+    const int tabW = 118;
+    int x = getWidth() / 2 - (tabW * 4) / 2;
+    for (auto *b : tabs) {
+      b->setBounds(x + 6, tabRow.getY() + 15, tabW - 12, 42);
+      x += tabW;
+    }
+  }
+
+private:
+  void selectTab(int index) {
+    active = index;
+    for (int i = 0; i < tabs.size(); ++i) {
+      tabs[i]->setColour(juce::TextButton::buttonColourId,
+                         i == active ? kPanel3 : kPanel2);
+      tabs[i]->setColour(juce::TextButton::textColourOffId,
+                         i == active ? kText : kDim);
+      tabs[i]->setColour(juce::TextButton::buttonOnColourId, kPanel3);
+    }
+    repaint();
+  }
+
+  static constexpr const char *kTabs[4] = {"Wiring", "Mix", "Visual", "Settings"};
+  juce::OwnedArray<juce::TextButton> tabs;
+  juce::TextButton panic;
+  int active = 0;
+};
+
+class MainWindow : public juce::DocumentWindow {
+public:
+  explicit MainWindow(const juce::String &name)
+      : DocumentWindow(name, kBg, DocumentWindow::allButtons) {
+    setUsingNativeTitleBar(true);
+    setContentOwned(new SurfaceComponent(), true);
+    setResizable(true, false);
+    setResizeLimits(1200, 760, 4096, 2160);
+    centreWithSize(1600, 950);
+    setVisible(true);
+  }
+  void closeButtonPressed() override {
+    juce::JUCEApplication::getInstance()->systemRequestedQuit();
+  }
+};
+
+class NextApplication : public juce::JUCEApplication {
+public:
+  const juce::String getApplicationName() override { return "Surface"; }
+  const juce::String getApplicationVersion() override { return OPENRIG_VERSION_STRING; }
+  bool moreThanOneInstanceAllowed() override { return false; }
+
+  void initialise(const juce::String &) override {
+    lookAndFeel = std::make_unique<SurfaceLookAndFeel>();
+    juce::LookAndFeel::setDefaultLookAndFeel(lookAndFeel.get());
+    mainWindow = std::make_unique<MainWindow>("Surface v" + getApplicationVersion());
+  }
+  void shutdown() override {
+    mainWindow.reset();
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    lookAndFeel.reset();
+  }
+  void systemRequestedQuit() override { quit(); }
+
+private:
+  std::unique_ptr<SurfaceLookAndFeel> lookAndFeel;
+  std::unique_ptr<MainWindow> mainWindow;
+};
+
+} // namespace surface
+
+START_JUCE_APPLICATION(surface::NextApplication)

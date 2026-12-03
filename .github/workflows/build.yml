@@ -2,7 +2,7 @@ name: Build Surface (Windows)
 
 on:
   push:
-    branches: [trunk, main, mac-port, surface]
+    branches: [trunk, main, mac-port, surface, next]
   pull_request:
     branches: [trunk, main]
   workflow_dispatch:

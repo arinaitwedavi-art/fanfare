@@ -188,6 +188,24 @@ set_source_files_properties(Source/NamEngine.cpp PROPERTIES CXX_STANDARD 20)
 target_link_libraries(Fanfare PRIVATE ${FANFARE_LINK_LIBS} nam_core)
 target_link_libraries(selftest PRIVATE ${FANFARE_LINK_LIBS} nam_core)
 
+# ---------------------------------------------------------------------------
+# Surface Next: the new UI on the Fanfare engine. Milestone 1 is the shell;
+# the engine/audio/plugin path is added in the next commits.
+# ---------------------------------------------------------------------------
+juce_add_gui_app(SurfaceNext
+    PRODUCT_NAME                      "Surface Next"
+    COMPANY_NAME                      "Surface"
+    BUNDLE_ID                         "com.surface.next"
+    ICON_BIG                          "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Surface_Icon.png"
+    ICON_SMALL                        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resources/Surface_Icon.png"
+    MICROPHONE_PERMISSION_ENABLED     TRUE
+    MICROPHONE_PERMISSION_TEXT        "Surface uses audio inputs for live instruments."
+)
+target_sources(SurfaceNext PRIVATE SourceNext/NextApp.cpp)
+target_include_directories(SurfaceNext PRIVATE ${FANFARE_INCLUDE_DIRS})
+target_compile_definitions(SurfaceNext PUBLIC ${FANFARE_COMPILE_DEFS})
+target_link_libraries(SurfaceNext PRIVATE ${FANFARE_LINK_LIBS})
+
 if(WIN32)
     set_property(TARGET Fanfare PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_property(TARGET selftest PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
