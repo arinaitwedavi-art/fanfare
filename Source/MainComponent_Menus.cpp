@@ -226,6 +226,33 @@ void MainComponent::showConfigOverlay() {
   a.onBusRouting = [this, invoke] { invoke(busRoutingBtn); };
   a.onResetAudio = [this, invoke] { invoke(resetAudioBtn); };
   a.onAbout = [this] { showAboutDialog(); };
+  a.onOpenCCManager = [this] {
+    if (auto *slot = engine.getSlot(0))
+      showCCMappingWindow(this, *slot, 0, slot->getName());
+  };
+  a.onOpenWiring = [this] { showWiringView(); };
+  a.isFeedbackEnabled = [this] { return feedbackEnabled; };
+  a.onSetFeedbackEnabled = [this](bool on) {
+    feedbackEnabled = on;
+    saveFeedbackSettings();
+    openFeedbackOutput();
+  };
+  a.getFeedbackDeviceNames = [] {
+    juce::StringArray names;
+    for (const auto &d : juce::MidiOutput::getAvailableDevices())
+      names.add(d.name);
+    return names;
+  };
+  a.getFeedbackDeviceIds = [] {
+    juce::StringArray ids;
+    for (const auto &d : juce::MidiOutput::getAvailableDevices())
+      ids.add(d.identifier);
+    return ids;
+  };
+  a.getFeedbackDeviceId = [this] { return feedbackDeviceId; };
+  a.onSetFeedbackDeviceId = [this](const juce::String &id) {
+    setFeedbackDevice(id, true);
+  };
   a.onClose = [this] {
     configOverlay.reset();
     resized();

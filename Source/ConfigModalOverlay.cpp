@@ -5,9 +5,22 @@
 #include "ThemeManager.h"
 #include "Version.h"
 
+namespace {
+const char *const kTabNames[5] = {
+    "AUDIO & MIDI", "APPEARANCE", "MIDI LEARN", "SHORTCUTS", "ROUTING"};
+}
+
 ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
   // Title is drawn as an engraved header in ModalFrame::paintOverlayScrimAndPanel
   titleLabel.setVisible(false);
+
+  // Tab bar
+  for (int i = 0; i < kNumTabs; ++i) {
+    tabButtons[i].setButtonText(kTabNames[i]);
+    Fanfare::setButtonRole(tabButtons[i], Fanfare::ButtonRole::Subtle);
+    tabButtons[i].onClick = [this, i] { selectTab(i); };
+    addAndMakeVisible(tabButtons[i]);
+  }
 
   infoLabel.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
   infoLabel.setFont(BoutiqueLookAndFeel::monoFont(11.5f, true));
@@ -90,7 +103,7 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
     fontFamilyCombo.setSelectedId(sel, juce::dontSendNotification);
   }
   fontFamilyCombo.onChange = [this] {
-    static const char* const families[] = {"", "Segoe UI", "Bahnschrift",
+    static const char *const families[] = {"", "Segoe UI", "Bahnschrift",
                                            "Trebuchet MS", "Georgia", "Consolas"};
     const int id = fontFamilyCombo.getSelectedId();
     if (id >= 1 && id <= 6)
@@ -102,7 +115,7 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
   accentLabel.setJustificationType(juce::Justification::centredLeft);
   addAndMakeVisible(accentLabel);
   {
-    static const char* const names[] = {
+    static const char *const names[] = {
         "Cyan", "Ice", "Teal", "Sage", "Moss", "Olive", "Brass", "Amber",
         "Clay", "Rose", "Mauve", "Plum", "Periwinkle", "Steel", "Slate",
         "Graphite", "Sand", "Copper", "Coral", "Lilac"};
@@ -167,7 +180,6 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
     };
     auto *listener = new TextColourListener();
     cs->addChangeListener(listener);
-    // Attach lifetime to the selector via Component::getProperties or CallOutBox
     struct Holder : public juce::Component {
       std::unique_ptr<juce::ColourSelector> sel;
       std::unique_ptr<TextColourListener> lis;
@@ -200,6 +212,7 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
 
   lookAndFeelChanged();
 
+  // ---- Audio & MIDI tab ----
   addSettingButton(audioSettingsBtn, "AUDIO & MIDI SETTINGS");
   Fanfare::setButtonRole(audioSettingsBtn, Fanfare::ButtonRole::Primary);
   audioSettingsBtn.setTooltip("Low-latency audio driver configuration, buffer size & sample rates.");
@@ -214,10 +227,6 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
   scanPluginsBtn.setTooltip("Scans system VST3 directories to register installed instruments & effects.");
   scanPluginsBtn.onClick = [this] { clicked(actions.onScanPlugins); };
 
-  addSettingButton(busRoutingBtn, "BUS ROUTING");
-  busRoutingBtn.setTooltip("Configure FOH (Front of House) and IEM (In-Ear Monitor) output channel offsets.");
-  busRoutingBtn.onClick = [this] { clicked(actions.onBusRouting); };
-
   addSettingButton(resetAudioBtn, "RESET AUDIO DRIVER");
   Fanfare::setButtonRole(resetAudioBtn, Fanfare::ButtonRole::Danger);
   resetAudioBtn.setTooltip("Re-initializes audio driver threads and clears sample-rate locks mid-gig.");
@@ -230,10 +239,6 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
     updateStressTestButtonState();
   };
 
-  addSettingButton(aboutBtn, "ABOUT SURFACE (v" OPENRIG_VERSION_STRING ")");
-  aboutBtn.setTooltip("Surface Stage Engine philosophy, version & stage credits.");
-  aboutBtn.onClick = [this] { clicked(actions.onAbout); };
-
   confirmOverwriteToggle.setTooltip(
       "Ask for confirmation before overwriting an existing song file with Save (Ctrl+S).");
   confirmOverwriteToggle.setToggleState(
@@ -244,6 +249,87 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
       actions.onSetConfirmOverwriteOnSave(confirmOverwriteToggle.getToggleState());
   };
   addAndMakeVisible(confirmOverwriteToggle);
+
+  // ---- MIDI learn & feedback tab ----
+  addSettingButton(ccManagerBtn, "MIDI LEARN & CC MAPPINGS...");
+  Fanfare::setButtonRole(ccManagerBtn, Fanfare::ButtonRole::Primary);
+  ccManagerBtn.setTooltip("Map MIDI CCs to faders, mutes and plugin parameters.");
+  ccManagerBtn.onClick = [this] {
+    if (actions.onOpenCCManager)
+      actions.onOpenCCManager();
+  };
+
+  feedbackToggle.setTooltip(
+      "Send fader, mute and plugin-parameter CCs back to the MIDI Surface app.");
+  feedbackToggle.setToggleState(
+      actions.isFeedbackEnabled ? actions.isFeedbackEnabled() : false,
+      juce::dontSendNotification);
+  feedbackToggle.onClick = [this] {
+    if (actions.onSetFeedbackEnabled)
+      actions.onSetFeedbackEnabled(feedbackToggle.getToggleState());
+    refreshFeedbackDevices();
+  };
+  addAndMakeVisible(feedbackToggle);
+
+  feedbackDeviceLabel.setFont(BoutiqueLookAndFeel::condensedFont(12.0f, 0.08f));
+  feedbackDeviceLabel.setJustificationType(juce::Justification::centredLeft);
+  addAndMakeVisible(feedbackDeviceLabel);
+  feedbackDeviceCombo.onChange = [this] {
+    if (feedbackDeviceCombo.getSelectedId() <= 0)
+      return;
+    if (actions.getFeedbackDeviceIds && actions.onSetFeedbackDeviceId) {
+      auto ids = actions.getFeedbackDeviceIds();
+      const int idx = feedbackDeviceCombo.getSelectedId() - 1;
+      if (idx >= 0 && idx < ids.size())
+        actions.onSetFeedbackDeviceId(ids[idx]);
+    }
+  };
+  addAndMakeVisible(feedbackDeviceCombo);
+  refreshFeedbackDevices();
+
+  // ---- Shortcuts tab ----
+  shortcutsText.setMultiLine(true);
+  shortcutsText.setReadOnly(true);
+  shortcutsText.setScrollbarsShown(true);
+  shortcutsText.setCaretVisible(false);
+  shortcutsText.setPopupMenuEnabled(false);
+  shortcutsText.setFont(BoutiqueLookAndFeel::monoFont(12.0f, false));
+  shortcutsText.setText(
+      "TRANSPORT & SESSION\n"
+      "  Ctrl+S            Save preset\n"
+      "  Ctrl+Shift+S      Save preset as...\n"
+      "  Ctrl+O            Load preset\n"
+      "  Ctrl+L            Toggle live mode\n"
+      "  F1                User manual\n"
+      "\n"
+      "CHANNELS\n"
+      "  Drag fader        Set level (hold for fine)\n"
+      "  Right-click       Channel menu (plugins, routing, colour)\n"
+      "  Long-press M      Learn a mute CC\n"
+      "  Middle-click      Reset fader to 0 dB\n"
+      "\n"
+      "CLICK & MONITORING\n"
+      "  Click tempo       BPM, time signature, count-in\n"
+      "  Shift-click CLICK Count-in options\n"
+      "  PANIC             All notes off, silence everything\n",
+      juce::dontSendNotification);
+  addAndMakeVisible(shortcutsText);
+
+  // ---- Routing tab ----
+  addSettingButton(busRoutingBtn, "FOH / IEM BUS ROUTING");
+  busRoutingBtn.setTooltip("Configure FOH (Front of House) and IEM (In-Ear Monitor) output channel offsets.");
+  busRoutingBtn.onClick = [this] { clicked(actions.onBusRouting); };
+
+  addSettingButton(wiringBtn, "WIRING (PATCH BAY)");
+  wiringBtn.setTooltip("Drag cables to re-patch inputs, channels and outputs.");
+  wiringBtn.onClick = [this] {
+    if (actions.onOpenWiring)
+      actions.onOpenWiring();
+  };
+
+  addSettingButton(aboutBtn, "ABOUT SURFACE (v" OPENRIG_VERSION_STRING ")");
+  aboutBtn.setTooltip("Surface Stage Engine philosophy, version & stage credits.");
+  aboutBtn.onClick = [this] { clicked(actions.onAbout); };
 
   closeBtn.setButtonText("CLOSE");
   Fanfare::setButtonRole(closeBtn, Fanfare::ButtonRole::Subtle);
@@ -258,7 +344,8 @@ ConfigModalOverlay::ConfigModalOverlay(Actions a) : actions(std::move(a)) {
 
   refreshInfo();
   updateStressTestButtonState();
-  setSize(396, 676);
+  setSize(460, 676);
+  selectTab(0);
 }
 
 void ConfigModalOverlay::updateStressTestButtonState() {
@@ -278,12 +365,46 @@ void ConfigModalOverlay::refreshInfo() {
     infoLabel.setText(actions.getInfo(), juce::dontSendNotification);
 }
 
+void ConfigModalOverlay::refreshFeedbackDevices() {
+  const int keepId = feedbackDeviceCombo.getSelectedId();
+  feedbackDeviceCombo.clear(juce::dontSendNotification);
+  if (!actions.getFeedbackDeviceNames)
+    return;
+  auto names = actions.getFeedbackDeviceNames();
+  for (int i = 0; i < names.size(); ++i)
+    feedbackDeviceCombo.addItem(names[i], i + 1);
+
+  const bool enabled = actions.isFeedbackEnabled && actions.isFeedbackEnabled();
+  int sel = 0;
+  if (enabled && actions.getFeedbackDeviceId && actions.getFeedbackDeviceIds) {
+    const auto id = actions.getFeedbackDeviceId();
+    auto ids = actions.getFeedbackDeviceIds();
+    for (int i = 0; i < ids.size(); ++i)
+      if (ids[i] == id)
+        sel = i + 1;
+  }
+  if (sel == 0 && keepId > 0 && keepId <= names.size())
+    sel = keepId;
+  feedbackDeviceCombo.setSelectedId(sel, juce::dontSendNotification);
+  feedbackDeviceCombo.setEnabled(enabled);
+}
+
 void ConfigModalOverlay::paint(juce::Graphics &g) {
   Fanfare::ModalFrame::paintOverlayScrimAndPanel(
-      g, getLocalBounds(), getLocalBounds(), "CONFIGURATION", 38);
+      g, getLocalBounds(), getLocalBounds(), "SETTINGS", 38);
 
-  if (!infoLabel.getBounds().isEmpty()) {
+  if (!infoLabel.getBounds().isEmpty() && activeTab == 0) {
     Fanfare::ModalFrame::paintRecessedWell(g, infoLabel.getBounds().toFloat().expanded(2.0f, 1.0f), 2.5f);
+  }
+
+  // Accent underline beneath the active tab.
+  if (tabButtons[0].getWidth() > 0) {
+    const auto &t = ThemeManager::getInstance().active();
+    const auto r = tabButtons[activeTab].getBounds();
+    g.setColour(t.accent);
+    g.fillRect(r.getX() + 6, r.getBottom() - 2, r.getWidth() - 12, 2);
+    g.setColour(t.hairline);
+    g.fillRect(r.getX(), r.getBottom(), r.getWidth(), 1);
   }
 }
 
@@ -295,51 +416,137 @@ void ConfigModalOverlay::resized() {
   helpBtn.setBounds(top.removeFromRight(68));
 
   auto area = full.reduced(14, 10);
-  infoLabel.setBounds(area.removeFromTop(62).reduced(6, 2));
-  area.removeFromTop(8);
+  auto tabRow = area.removeFromTop(30);
+  const int tabW = tabRow.getWidth() / kNumTabs;
+  for (int i = 0; i < kNumTabs; ++i) {
+    auto r = tabRow.removeFromLeft(i == kNumTabs - 1 ? tabRow.getWidth() : tabW);
+    tabButtons[i].setBounds(r.reduced(2, 0));
+  }
+  area.removeFromTop(12);
+  layoutTab(activeTab, area);
+}
 
-  auto themeRow = area.removeFromTop(26);
-  themeLabel.setBounds(themeRow.removeFromLeft(84));
-  themeCombo.setBounds(themeRow);
-  area.removeFromTop(6);
+void ConfigModalOverlay::layoutTab(int index, juce::Rectangle<int> area) {
+  if (index == 0) {
+    // Audio & MIDI
+    infoLabel.setBounds(area.removeFromTop(62).reduced(6, 2));
+    area.removeFromTop(8);
+    const int rowH = 34;
+    audioSettingsBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    engineTuningBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    scanPluginsBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    resetAudioBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    stressTestBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    area.removeFromTop(4);
+    confirmOverwriteToggle.setBounds(area.removeFromTop(26));
+  } else if (index == 1) {
+    // Appearance
+    auto themeRow = area.removeFromTop(26);
+    themeLabel.setBounds(themeRow.removeFromLeft(84));
+    themeCombo.setBounds(themeRow);
+    area.removeFromTop(6);
 
-  auto scaleRow = area.removeFromTop(26);
-  uiScaleLabel.setBounds(scaleRow.removeFromLeft(84));
-  uiScaleCombo.setBounds(scaleRow);
-  area.removeFromTop(6);
+    auto scaleRow = area.removeFromTop(26);
+    uiScaleLabel.setBounds(scaleRow.removeFromLeft(84));
+    uiScaleCombo.setBounds(scaleRow);
+    area.removeFromTop(6);
 
-  auto fontRow = area.removeFromTop(26);
-  fontSizeLabel.setBounds(fontRow.removeFromLeft(84));
-  fontSizeCombo.setBounds(fontRow);
-  area.removeFromTop(6);
+    auto fontRow = area.removeFromTop(26);
+    fontSizeLabel.setBounds(fontRow.removeFromLeft(84));
+    fontSizeCombo.setBounds(fontRow);
+    area.removeFromTop(6);
 
-  auto familyRow = area.removeFromTop(26);
-  fontFamilyLabel.setBounds(familyRow.removeFromLeft(84));
-  fontFamilyCombo.setBounds(familyRow);
-  area.removeFromTop(6);
+    auto familyRow = area.removeFromTop(26);
+    fontFamilyLabel.setBounds(familyRow.removeFromLeft(84));
+    fontFamilyCombo.setBounds(familyRow);
+    area.removeFromTop(6);
 
-  auto accentRow = area.removeFromTop(26);
-  accentLabel.setBounds(accentRow.removeFromLeft(84));
-  accentCombo.setBounds(accentRow);
-  area.removeFromTop(6);
+    auto accentRow = area.removeFromTop(26);
+    accentLabel.setBounds(accentRow.removeFromLeft(84));
+    accentCombo.setBounds(accentRow);
+    area.removeFromTop(6);
 
-  auto colRow = area.removeFromTop(26);
-  textColorLabel.setBounds(colRow.removeFromLeft(84));
-  textColorCustomBtn.setBounds(colRow.removeFromRight(30));
-  colRow.removeFromRight(4);
-  textColorCombo.setBounds(colRow);
-  area.removeFromTop(8);
+    auto colRow = area.removeFromTop(26);
+    textColorLabel.setBounds(colRow.removeFromLeft(84));
+    textColorCustomBtn.setBounds(colRow.removeFromRight(30));
+    colRow.removeFromRight(4);
+    textColorCombo.setBounds(colRow);
+  } else if (index == 2) {
+    // MIDI learn & feedback
+    ccManagerBtn.setBounds(area.removeFromTop(34).reduced(0, 2));
+    area.removeFromTop(10);
+    feedbackToggle.setBounds(area.removeFromTop(28));
+    area.removeFromTop(6);
+    auto devRow = area.removeFromTop(26);
+    feedbackDeviceLabel.setBounds(devRow.removeFromLeft(120));
+    feedbackDeviceCombo.setBounds(devRow);
+  } else if (index == 3) {
+    // Shortcuts
+    shortcutsText.setBounds(area);
+  } else {
+    // Routing
+    const int rowH = 34;
+    busRoutingBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    wiringBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    area.removeFromTop(10);
+    aboutBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
+    area.removeFromTop(4);
+  }
+}
 
-  const int rowH = 34;
-  audioSettingsBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  engineTuningBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  scanPluginsBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  busRoutingBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  resetAudioBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  stressTestBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  aboutBtn.setBounds(area.removeFromTop(rowH).reduced(0, 2));
-  area.removeFromTop(4);
-  confirmOverwriteToggle.setBounds(area.removeFromTop(26));
+void ConfigModalOverlay::selectTab(int index) {
+  activeTab = juce::jlimit(0, kNumTabs - 1, index);
+  for (int i = 0; i < kNumTabs; ++i) {
+    const bool on = (i == activeTab);
+    Fanfare::setButtonRole(tabButtons[i],
+                           on ? Fanfare::ButtonRole::Primary
+                              : Fanfare::ButtonRole::Subtle);
+    tabButtons[i].setToggleState(on, juce::dontSendNotification);
+  }
+  updateTabVisibility();
+  resized();
+  repaint();
+}
+
+void ConfigModalOverlay::updateTabVisibility() {
+  const int a = activeTab;
+
+  const bool appearance = (a == 1);
+  themeLabel.setVisible(appearance);
+  themeCombo.setVisible(appearance);
+  uiScaleLabel.setVisible(appearance);
+  uiScaleCombo.setVisible(appearance);
+  fontSizeLabel.setVisible(appearance);
+  fontSizeCombo.setVisible(appearance);
+  fontFamilyLabel.setVisible(appearance);
+  fontFamilyCombo.setVisible(appearance);
+  accentLabel.setVisible(appearance);
+  accentCombo.setVisible(appearance);
+  textColorLabel.setVisible(appearance);
+  textColorCombo.setVisible(appearance);
+  textColorCustomBtn.setVisible(appearance);
+
+  const bool audio = (a == 0);
+  infoLabel.setVisible(audio);
+  audioSettingsBtn.setVisible(audio);
+  engineTuningBtn.setVisible(audio);
+  scanPluginsBtn.setVisible(audio);
+  resetAudioBtn.setVisible(audio);
+  stressTestBtn.setVisible(audio);
+  confirmOverwriteToggle.setVisible(audio);
+
+  const bool midi = (a == 2);
+  ccManagerBtn.setVisible(midi);
+  feedbackToggle.setVisible(midi);
+  feedbackDeviceLabel.setVisible(midi);
+  feedbackDeviceCombo.setVisible(midi);
+
+  shortcutsText.setVisible(a == 3);
+
+  const bool routing = (a == 4);
+  busRoutingBtn.setVisible(routing);
+  wiringBtn.setVisible(routing);
+  aboutBtn.setVisible(routing);
 }
 
 void ConfigModalOverlay::addSettingButton(juce::TextButton &b, const juce::String &text) {
@@ -349,7 +556,7 @@ void ConfigModalOverlay::addSettingButton(juce::TextButton &b, const juce::Strin
 }
 
 void ConfigModalOverlay::lookAndFeelChanged() {
-  const auto& t = ThemeManager::getInstance().active();
+  const auto &t = ThemeManager::getInstance().active();
   infoLabel.setColour(juce::Label::textColourId, t.dark ? t.textDim : t.text);
   themeLabel.setColour(juce::Label::textColourId, t.engrave);
   uiScaleLabel.setColour(juce::Label::textColourId, t.engrave);
@@ -357,6 +564,11 @@ void ConfigModalOverlay::lookAndFeelChanged() {
   fontFamilyLabel.setColour(juce::Label::textColourId, t.engrave);
   accentLabel.setColour(juce::Label::textColourId, t.engrave);
   textColorLabel.setColour(juce::Label::textColourId, t.engrave);
+  feedbackDeviceLabel.setColour(juce::Label::textColourId, t.engrave);
+  shortcutsText.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+  shortcutsText.setColour(juce::TextEditor::textColourId, t.text);
+  shortcutsText.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+  shortcutsText.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
 }
 
 void ConfigModalOverlay::clicked(std::function<void()> &cb) {
