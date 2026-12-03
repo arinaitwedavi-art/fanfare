@@ -170,418 +170,164 @@ struct Theme {
     // Studio style = Nota-like flat rendering: no bevels/gradients/engraving,
     // sentence-case labels, 1px hairlines, single orange accent. The Front
     // Panel themes keep the hardware look. BoutiqueLookAndFeel branches on this.
-    bool isStudio() const { return id.startsWith("studio"); }
+    // Every Surface theme uses the flat, hairline rendering path. Kept as a
+    // named helper because the look-and-feel branches on it in many places.
+    bool isStudio() const { return flat; }
+
+    // Builds one Surface theme from a background, an accent and two bus
+    // colours. Everything else is derived, so every palette stays consistent
+    // and nothing is a raw primary.
+    static Theme makeSurface(const juce::String& id, const juce::String& name,
+                             juce::Colour bg, juce::Colour accent,
+                             juce::Colour foh, juce::Colour iem, bool dark) {
+        Theme t;
+        t.id = id;
+        t.name = name;
+        t.flat = true;
+        t.dark = dark;
+
+        const juce::Colour ink = dark ? juce::Colour(0xFFF5F5F5)
+                                      : juce::Colour(0xFF17181A);
+        const juce::Colour lift = dark ? juce::Colours::white
+                                       : juce::Colours::black;
+
+        t.background   = bg;
+        t.canvas       = bg;
+        t.panel        = bg.interpolatedWith(lift, 0.030f);
+        t.panelAlt     = bg.interpolatedWith(lift, 0.055f);
+        t.raised       = bg.interpolatedWith(lift, 0.095f);
+        t.border       = bg.interpolatedWith(lift, 0.150f);
+        t.borderStrong = bg.interpolatedWith(lift, 0.260f);
+
+        t.text         = ink;
+        t.textDim      = ink.interpolatedWith(bg, 0.42f);
+        t.textFaint    = ink.interpolatedWith(bg, 0.64f);
+        t.textOnAccent = dark ? juce::Colour(0xFF0B0B0B)
+                              : juce::Colour(0xFFFFFFFF);
+
+        t.accent    = accent;
+        t.accentDim = accent.interpolatedWith(bg, 0.48f);
+        t.foh       = foh;
+        t.iem       = iem;
+
+        t.ok       = juce::Colour(0xFF7FB98A);
+        t.warn     = juce::Colour(0xFFD9A05B);
+        t.danger   = juce::Colour(0xFFD96A63);
+        t.panic    = juce::Colour(0xFFC94A44);
+        t.active   = accent;
+        t.bypassed = bg.interpolatedWith(lift, 0.075f);
+
+        t.meterLow  = foh;
+        t.meterMid  = juce::Colour(0xFFD9A05B);
+        t.meterPeak = juce::Colour(0xFFD96A63);
+
+        t.catMonitor   = ink.interpolatedWith(bg, 0.48f);
+        t.catKeyboard  = accent;
+        t.catAccordion = iem;
+        t.catReturn    = ink.interpolatedWith(bg, 0.58f);
+        t.catDefault   = bg.interpolatedWith(lift, 0.130f);
+
+        t.midiNote  = juce::Colour(0xFF7FB98A);
+        t.midiCC    = accent;
+        t.midiPC    = iem;
+        t.midiArm   = accent;
+        t.midiOther = t.textDim;
+
+        t.scrim = juce::Colour(0xE6000000);
+
+        t.knobFace    = bg.interpolatedWith(lift, 0.070f);
+        t.trackGroove = dark ? bg.interpolatedWith(juce::Colours::black, 0.55f)
+                             : bg.interpolatedWith(juce::Colours::black, 0.10f);
+        t.knobThumb   = ink;
+
+        t.sunken = dark ? bg.interpolatedWith(juce::Colours::black, 0.40f)
+                        : bg.interpolatedWith(juce::Colours::black, 0.045f);
+        t.hairline       = ink.withAlpha(0.13f);
+        t.hairlineStrong = ink.withAlpha(0.24f);
+        t.engrave        = ink.interpolatedWith(bg, 0.36f);
+
+        t.faceTop = t.raised;
+        t.faceBot = t.raised;
+        t.pressTop = t.panel;
+        t.pressBot = t.panel;
+        t.bevelHi = juce::Colour(0x00FFFFFF);
+
+        t.vuFace = dark ? juce::Colour(0xFFF3EFE6) : juce::Colour(0xFFFFFFFF);
+
+        t.faderCapFoh = foh;
+        t.faderCapIem = iem;
+
+        t.helpFaceTop = t.raised;
+        t.helpFaceBot = t.raised;
+        t.helpText = ink;
+        return t;
+    }
 
     static const std::vector<Theme>& all() {
         static const std::vector<Theme> themes = {
-            // ---------- 0. Studio (default; Nota-style calm greys + orange) ----------
-            // Accent orange = active/selected/armed only. FOH green / IEM blue
-            // stay clear of the accent and of danger red.
-            {"studio", "Studio", true, true,
-             /*background*/     juce::Colour(0xFF1C1D1F),
-             /*panel*/          juce::Colour(0xFF232427),
-             /*panelAlt*/       juce::Colour(0xFF2A2B2E),
-             /*raised*/         juce::Colour(0xFF313236),
-             /*border*/         juce::Colour(0xFF38393D),
-             /*borderStrong*/   juce::Colour(0xFF4A4B50),
-             /*text*/           juce::Colour(0xFFE6E6E6),
-             /*textDim*/        juce::Colour(0xFFA0A1A5),
-             /*textFaint*/      juce::Colour(0xFF6E6F74),
-             /*textOnAccent*/   juce::Colour(0xFF1C1409),
-             /*accent*/         juce::Colour(0xFFFFA02F),
-             /*accentDim*/      juce::Colour(0xFFB8701F),
-             /*foh*/            juce::Colour(0xFF5FC08A),
-             /*iem*/            juce::Colour(0xFF5AA9F0),
-             /*ok*/             juce::Colour(0xFF5FC08A),
-             /*warn*/           juce::Colour(0xFFE5C07B),
-             /*danger*/         juce::Colour(0xFFE5534B),
-             /*panic*/          juce::Colour(0xFFE0443B),
-             /*active*/         juce::Colour(0xFFFFA02F),
-             /*bypassed*/       juce::Colour(0xFF3A3B3F),
-             /*meterLow*/       juce::Colour(0xFF5FC08A),
-             /*meterMid*/       juce::Colour(0xFFE5C07B),
-             /*meterPeak*/      juce::Colour(0xFFE5534B),
-             /*catMonitor*/     juce::Colour(0xFFC9915A),
-             /*catKeyboard*/    juce::Colour(0xFF6F9FC8),
-             /*catAccordion*/   juce::Colour(0xFFC0645E),
-             /*catReturn*/      juce::Colour(0xFF7C84C4),
-             /*catDefault*/     juce::Colour(0xFF4A4B50),
-             /*midiNote*/       juce::Colour(0xFF5FC08A),
-             /*midiCC*/         juce::Colour(0xFF5AA9F0),
-             /*midiPC*/         juce::Colour(0xFFB08AE0),
-             /*midiArm*/        juce::Colour(0xFFFFA02F),
-             /*midiOther*/      juce::Colour(0xFFE08D5A),
-             /*scrim*/          juce::Colour(0xD9111214),
-             /*knobFace*/       juce::Colour(0xFF313236),
-             /*trackGroove*/    juce::Colour(0xFF151618),
-             /*knobThumb*/      juce::Colour(0xFFE6E6E6),
-             /*canvas*/         juce::Colour(0xFF1C1D1F),
-             /*sunken*/         juce::Colour(0xFF18191B),
-             /*hairline*/       juce::Colour(0x1FFFFFFF),
-             /*hairlineStrong*/ juce::Colour(0x33FFFFFF),
-             /*engrave*/        juce::Colour(0xFFA0A1A5),
-             /*faceTop*/        juce::Colour(0xFF2E2F33),
-             /*faceBot*/        juce::Colour(0xFF2E2F33),
-             /*pressTop*/       juce::Colour(0xFF26272A),
-             /*pressBot*/       juce::Colour(0xFF26272A),
-             /*bevelHi*/        juce::Colour(0x00FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFF3EFE6),
-             /*faderCapFoh*/    juce::Colour(0xFF5FC08A),
-             /*faderCapIem*/    juce::Colour(0xFF5AA9F0),
-             /*helpFaceTop*/    juce::Colour(0xFF2E2F33),
-             /*helpFaceBot*/    juce::Colour(0xFF2E2F33),
-             /*helpText*/       juce::Colour(0xFFE6E6E6)},
-
-            // ---------- 1. Studio Scarlett (synth-editor obsidian + Focusrite/Nord crimson) ----------
-            {"studioScarlett", "Studio Scarlett", true, true,
-             /*background*/     juce::Colour(0xFF131313),
-             /*panel*/          juce::Colour(0xFF181818),
-             /*panelAlt*/       juce::Colour(0xFF1F1F1F),
-             /*raised*/         juce::Colour(0xFF272727),
-             /*border*/         juce::Colour(0xFF303030),
-             /*borderStrong*/   juce::Colour(0xFF444444),
-             /*text*/           juce::Colour(0xFFEDEDEA),
-             /*textDim*/        juce::Colour(0xFF9C9C97),
-             /*textFaint*/      juce::Colour(0xFF64645F),
-             /*textOnAccent*/   juce::Colour(0xFFFFFFFF),
-             /*accent*/         juce::Colour(0xFFE05555),
-             /*accentDim*/      juce::Colour(0xFF8E3A46),
-             /*foh*/            juce::Colour(0xFF57A97E),
-             /*iem*/            juce::Colour(0xFF6C9BD2),
-             /*ok*/             juce::Colour(0xFF66A97A),
-             /*warn*/           juce::Colour(0xFFD9A05B),
-             /*danger*/         juce::Colour(0xFFE05555),
-             /*panic*/          juce::Colour(0xFFFF2E2E),
-             /*active*/         juce::Colour(0xFFE05555),
-             /*bypassed*/       juce::Colour(0xFF3A3A38),
-             /*meterLow*/       juce::Colour(0xFF66A97A),
-             /*meterMid*/       juce::Colour(0xFFD9A05B),
-             /*meterPeak*/      juce::Colour(0xFFE05555),
-             /*catMonitor*/     juce::Colour(0xFFD97B6C),
-             /*catKeyboard*/    juce::Colour(0xFF6C9BD2),
-             /*catAccordion*/   juce::Colour(0xFFC74B50),
-             /*catReturn*/      juce::Colour(0xFF5A7CA6),
-             /*catDefault*/     juce::Colour(0xFF3E3E3B),
-             /*midiNote*/       juce::Colour(0xFF7FAE8E),
-             /*midiCC*/         juce::Colour(0xFF7A9CC6),
-             /*midiPC*/         juce::Colour(0xFFA583C0),
-             /*midiArm*/        juce::Colour(0xFFE05555),
-             /*midiOther*/      juce::Colour(0xFFC98A6B),
-             /*scrim*/          juce::Colour(0xE60D0D0D),
-             /*knobFace*/       juce::Colour(0xFF272727),
-             /*trackGroove*/    juce::Colour(0xFF0A0A0A),
-             /*knobThumb*/      juce::Colour(0xFFEDEDEA),
-             /*canvas*/         juce::Colour(0xFF131313),
-             /*sunken*/         juce::Colour(0xFF0D0D0D),
-             /*hairline*/       juce::Colour(0x1FFFFFFF),
-             /*hairlineStrong*/ juce::Colour(0x33FFFFFF),
-             /*engrave*/        juce::Colour(0xFF9C9C97),
-             /*faceTop*/        juce::Colour(0xFF242424),
-             /*faceBot*/        juce::Colour(0xFF242424),
-             /*pressTop*/       juce::Colour(0xFF1C1C1C),
-             /*pressBot*/       juce::Colour(0xFF1C1C1C),
-             /*bevelHi*/        juce::Colour(0x00FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFF3EFE6),
-             /*faderCapFoh*/    juce::Colour(0xFF57A97E),
-             /*faderCapIem*/    juce::Colour(0xFF6C9BD2),
-             /*helpFaceTop*/    juce::Colour(0xFF242424),
-             /*helpFaceBot*/    juce::Colour(0xFF242424),
-             /*helpText*/       juce::Colour(0xFFEDEDEA)},
-
-            // ---------- 2. Studio Sapphire (midnight slate + SSL/FabFilter ice blue) ----------
-            {"studioSapphire", "Studio Sapphire", true, true,
-             /*background*/     juce::Colour(0xFF11151C),
-             /*panel*/          juce::Colour(0xFF171D26),
-             /*panelAlt*/       juce::Colour(0xFF1E2632),
-             /*raised*/         juce::Colour(0xFF253040),
-             /*border*/         juce::Colour(0xFF2E3A4C),
-             /*borderStrong*/   juce::Colour(0xFF405068),
-             /*text*/           juce::Colour(0xFFE8EDF3),
-             /*textDim*/        juce::Colour(0xFF92A0B3),
-             /*textFaint*/      juce::Colour(0xFF5F6D80),
-             /*textOnAccent*/   juce::Colour(0xFF09131F),
-             /*accent*/         juce::Colour(0xFF4FACFE),
-             /*accentDim*/      juce::Colour(0xFF286FB4),
-             /*foh*/            juce::Colour(0xFF4CC38A),
-             /*iem*/            juce::Colour(0xFF8AA8FF),
-             /*ok*/             juce::Colour(0xFF4CC38A),
-             /*warn*/           juce::Colour(0xFFE5C07B),
-             /*danger*/         juce::Colour(0xFFE5534B),
-             /*panic*/          juce::Colour(0xFFE0443B),
-             /*active*/         juce::Colour(0xFF4FACFE),
-             /*bypassed*/       juce::Colour(0xFF333F50),
-             /*meterLow*/       juce::Colour(0xFF4CC38A),
-             /*meterMid*/       juce::Colour(0xFFE5C07B),
-             /*meterPeak*/      juce::Colour(0xFFE5534B),
-             /*catMonitor*/     juce::Colour(0xFFE09453),
-             /*catKeyboard*/    juce::Colour(0xFF4FACFE),
-             /*catAccordion*/   juce::Colour(0xFFD66060),
-             /*catReturn*/      juce::Colour(0xFF8AA8FF),
-             /*catDefault*/     juce::Colour(0xFF3D4B5E),
-             /*midiNote*/       juce::Colour(0xFF4CC38A),
-             /*midiCC*/         juce::Colour(0xFF4FACFE),
-             /*midiPC*/         juce::Colour(0xFFB388EB),
-             /*midiArm*/        juce::Colour(0xFFE5C07B),
-             /*midiOther*/      juce::Colour(0xFFE09453),
-             /*scrim*/          juce::Colour(0xE00B0E14),
-             /*knobFace*/       juce::Colour(0xFF253040),
-             /*trackGroove*/    juce::Colour(0xFF0A0D12),
-             /*knobThumb*/      juce::Colour(0xFFE8EDF3),
-             /*canvas*/         juce::Colour(0xFF11151C),
-             /*sunken*/         juce::Colour(0xFF0C1016),
-             /*hairline*/       juce::Colour(0x1FFFFFFF),
-             /*hairlineStrong*/ juce::Colour(0x33FFFFFF),
-             /*engrave*/        juce::Colour(0xFF92A0B3),
-             /*faceTop*/        juce::Colour(0xFF222B38),
-             /*faceBot*/        juce::Colour(0xFF222B38),
-             /*pressTop*/       juce::Colour(0xFF19212B),
-             /*pressBot*/       juce::Colour(0xFF19212B),
-             /*bevelHi*/        juce::Colour(0x00FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFF3EFE6),
-             /*faderCapFoh*/    juce::Colour(0xFF4CC38A),
-             /*faderCapIem*/    juce::Colour(0xFF8AA8FF),
-             /*helpFaceTop*/    juce::Colour(0xFF222B38),
-             /*helpFaceBot*/    juce::Colour(0xFF222B38),
-             /*helpText*/       juce::Colour(0xFFE8EDF3)},
-
-            // ---------- 3. Studio Jade (dark forest graphite + phosphor mint accent) ----------
-            {"studioJade", "Studio Jade", true, true,
-             /*background*/     juce::Colour(0xFF141817),
-             /*panel*/          juce::Colour(0xFF1B211F),
-             /*panelAlt*/       juce::Colour(0xFF222927),
-             /*raised*/         juce::Colour(0xFF2A3330),
-             /*border*/         juce::Colour(0xFF333E3A),
-             /*borderStrong*/   juce::Colour(0xFF46544F),
-             /*text*/           juce::Colour(0xFFE6ECEA),
-             /*textDim*/        juce::Colour(0xFF96A5A0),
-             /*textFaint*/      juce::Colour(0xFF63726D),
-             /*textOnAccent*/   juce::Colour(0xFF0A1A13),
-             /*accent*/         juce::Colour(0xFF3DDC97),
-             /*accentDim*/      juce::Colour(0xFF238A5E),
-             /*foh*/            juce::Colour(0xFFE2B354),
-             /*iem*/            juce::Colour(0xFF58B4E8),
-             /*ok*/             juce::Colour(0xFF3DDC97),
-             /*warn*/           juce::Colour(0xFFE2B354),
-             /*danger*/         juce::Colour(0xFFE5534B),
-             /*panic*/          juce::Colour(0xFFE0443B),
-             /*active*/         juce::Colour(0xFF3DDC97),
-             /*bypassed*/       juce::Colour(0xFF35403D),
-             /*meterLow*/       juce::Colour(0xFF3DDC97),
-             /*meterMid*/       juce::Colour(0xFFE2B354),
-             /*meterPeak*/      juce::Colour(0xFFE5534B),
-             /*catMonitor*/     juce::Colour(0xFFE2B354),
-             /*catKeyboard*/    juce::Colour(0xFF3DDC97),
-             /*catAccordion*/   juce::Colour(0xFFD0635C),
-             /*catReturn*/      juce::Colour(0xFF58B4E8),
-             /*catDefault*/     juce::Colour(0xFF42504B),
-             /*midiNote*/       juce::Colour(0xFF3DDC97),
-             /*midiCC*/         juce::Colour(0xFF58B4E8),
-             /*midiPC*/         juce::Colour(0xFFA98AE0),
-             /*midiArm*/        juce::Colour(0xFFE2B354),
-             /*midiOther*/      juce::Colour(0xFFDF8C59),
-             /*scrim*/          juce::Colour(0xE00D100F),
-             /*knobFace*/       juce::Colour(0xFF2A3330),
-             /*trackGroove*/    juce::Colour(0xFF0D100F),
-             /*knobThumb*/      juce::Colour(0xFFE6ECEA),
-             /*canvas*/         juce::Colour(0xFF141817),
-             /*sunken*/         juce::Colour(0xFF0F1312),
-             /*hairline*/       juce::Colour(0x1FFFFFFF),
-             /*hairlineStrong*/ juce::Colour(0x33FFFFFF),
-             /*engrave*/        juce::Colour(0xFF96A5A0),
-             /*faceTop*/        juce::Colour(0xFF262E2B),
-             /*faceBot*/        juce::Colour(0xFF262E2B),
-             /*pressTop*/       juce::Colour(0xFF1E2422),
-             /*pressBot*/       juce::Colour(0xFF1E2422),
-             /*bevelHi*/        juce::Colour(0x00FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFF3EFE6),
-             /*faderCapFoh*/    juce::Colour(0xFFE2B354),
-             /*faderCapIem*/    juce::Colour(0xFF58B4E8),
-             /*helpFaceTop*/    juce::Colour(0xFF262E2B),
-             /*helpFaceBot*/    juce::Colour(0xFF262E2B),
-             /*helpText*/       juce::Colour(0xFFE6ECEA)},
-
-            // ---------- 4. Studio Daylight (clean flat studio paper + warm burnt amber) ----------
-            {"studioDaylight", "Studio Daylight", true, false,
-             /*background*/     juce::Colour(0xFFE6E4DF),
-             /*panel*/          juce::Colour(0xFFF1F0EC),
-             /*panelAlt*/       juce::Colour(0xFFE9E7E2),
-             /*raised*/         juce::Colour(0xFFFAF9F6),
-             /*border*/         juce::Colour(0xFFC5C2BA),
-             /*borderStrong*/   juce::Colour(0xFF969289),
-             /*text*/           juce::Colour(0xFF1B1E22),
-             /*textDim*/        juce::Colour(0xFF4A5058),
-             /*textFaint*/      juce::Colour(0xFF767C85),
-             /*textOnAccent*/   juce::Colour(0xFFFFFFFF),
-             /*accent*/         juce::Colour(0xFFD46B08),
-             /*accentDim*/      juce::Colour(0xFFA35005),
-             /*foh*/            juce::Colour(0xFF1F7A4C),
-             /*iem*/            juce::Colour(0xFF1D63A8),
-             /*ok*/             juce::Colour(0xFF1F7A4C),
-             /*warn*/           juce::Colour(0xFFB4690E),
-             /*danger*/         juce::Colour(0xFFC93B32),
-             /*panic*/          juce::Colour(0xFFD63229),
-             /*active*/         juce::Colour(0xFFD46B08),
-             /*bypassed*/       juce::Colour(0xFFC8C5BD),
-             /*meterLow*/       juce::Colour(0xFF258554),
-             /*meterMid*/       juce::Colour(0xFFC88014),
-             /*meterPeak*/      juce::Colour(0xFFD1362D),
-             /*catMonitor*/     juce::Colour(0xFFC26A1B),
-             /*catKeyboard*/    juce::Colour(0xFF246BB2),
-             /*catAccordion*/   juce::Colour(0xFFB8403A),
-             /*catReturn*/      juce::Colour(0xFF5D54A4),
-             /*catDefault*/     juce::Colour(0xFF7D838C),
-             /*midiNote*/       juce::Colour(0xFF1F7A4C),
-             /*midiCC*/         juce::Colour(0xFF1D63A8),
-             /*midiPC*/         juce::Colour(0xFF6B4BA8),
-             /*midiArm*/        juce::Colour(0xFFD46B08),
-             /*midiOther*/      juce::Colour(0xFFB55D19),
-             /*scrim*/          juce::Colour(0xB81E2126),
-             /*knobFace*/       juce::Colour(0xFFDDDAD2),
-             /*trackGroove*/    juce::Colour(0xFFCCC9C0),
-             /*knobThumb*/      juce::Colour(0xFF25282D),
-             /*canvas*/         juce::Colour(0xFFE6E4DF),
-             /*sunken*/         juce::Colour(0xFFDDDAD2),
-             /*hairline*/       juce::Colour(0x281B1E22),
-             /*hairlineStrong*/ juce::Colour(0x481B1E22),
-             /*engrave*/        juce::Colour(0xFF4A5058),
-             /*faceTop*/        juce::Colour(0xFFF7F6F2),
-             /*faceBot*/        juce::Colour(0xFFF7F6F2),
-             /*pressTop*/       juce::Colour(0xFFDFDDD6),
-             /*pressBot*/       juce::Colour(0xFFDFDDD6),
-             /*bevelHi*/        juce::Colour(0x00FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFFAF6EB),
-             /*faderCapFoh*/    juce::Colour(0xFF2FB370),
-             /*faderCapIem*/    juce::Colour(0xFF3E8EE0),
-             /*helpFaceTop*/    juce::Colour(0xFFE9E7E2),
-             /*helpFaceBot*/    juce::Colour(0xFFE9E7E2),
-             /*helpText*/       juce::Colour(0xFF1B1E22)},
-
-            // ---------- 1. Front Panel Dark ----------
-            {"frontPanelDark", "Front Panel Dark", true, true,
-             /*background*/     juce::Colour(0xFF131619),
-             /*panel*/          juce::Colour(0xFF1B1F22),
-             /*panelAlt*/       juce::Colour(0xFF23282D),
-             /*raised*/         juce::Colour(0xFF2A3036),
-             /*border*/         juce::Colour(0xFF333A41),
-             /*borderStrong*/   juce::Colour(0xFF49535D),
-             /*text*/           juce::Colour(0xFFE9E7E2),
-             /*textDim*/        juce::Colour(0xFF969DA3),
-             /*textFaint*/      juce::Colour(0xFF687077),
-             /*textOnAccent*/   juce::Colour(0xFF0E1515),
-             /*accent*/         juce::Colour(0xFF3FD0C9),
-             /*accentDim*/      juce::Colour(0xFF2A8F8A),
-             /*foh*/            juce::Colour(0xFFD9A441),
-             /*iem*/            juce::Colour(0xFF53B9D6),
-             /*ok*/             juce::Colour(0xFF5CB96E),
-             /*warn*/           juce::Colour(0xFFD9A441),
-             /*danger*/         juce::Colour(0xFFC94F4A),
-             /*panic*/          juce::Colour(0xFFD63B32),
-             /*active*/         juce::Colour(0xFF3FD0C9),
-             /*bypassed*/       juce::Colour(0xFF3A4046),
-             /*meterLow*/       juce::Colour(0xFF4CAF5E),
-             /*meterMid*/       juce::Colour(0xFFD9A441),
-             /*meterPeak*/      juce::Colour(0xFFE0524A),
-             /*catMonitor*/     juce::Colour(0xFFC88A32),
-             /*catKeyboard*/    juce::Colour(0xFF3D8A94),
-             /*catAccordion*/   juce::Colour(0xFFA84840),
-             /*catReturn*/      juce::Colour(0xFF4A78A8),
-             /*catDefault*/     juce::Colour(0xFF4A525A),
-             /*midiNote*/       juce::Colour(0xFF5CB96E),
-             /*midiCC*/         juce::Colour(0xFF53B9D6),
-             /*midiPC*/         juce::Colour(0xFF9A86D9),
-             /*midiArm*/        juce::Colour(0xFFD9A441),
-             /*midiOther*/      juce::Colour(0xFFE08A3C),
-             /*scrim*/          juce::Colour(0xD90B0E10),
-             /*knobFace*/       juce::Colour(0xFF2E343B),
-             /*trackGroove*/    juce::Colour(0xFF0E1113),
-             /*knobThumb*/      juce::Colour(0xFFE8E4DA),
-             /*canvas*/         juce::Colour(0xFF131619),
-             /*sunken*/         juce::Colour(0xFF0E1113),
-             /*hairline*/       juce::Colour(0x22FFFFFF),
-             /*hairlineStrong*/ juce::Colour(0x3DFFFFFF),
-             /*engrave*/        juce::Colour(0x70FFFFFF),
-             /*faceTop*/        juce::Colour(0xFF2A3036),
-             /*faceBot*/        juce::Colour(0xFF1E2327),
-             /*pressTop*/       juce::Colour(0xFF171B1E),
-             /*pressBot*/       juce::Colour(0xFF20262B),
-             /*bevelHi*/        juce::Colour(0x1CFFFFFF),
-             /*vuFace*/         juce::Colour(0xFFFAF6EB),
-             /*faderCapFoh*/    juce::Colour(0xFFD9A441),
-             /*faderCapIem*/    juce::Colour(0xFF53B9D6),
-             /*helpFaceTop*/    juce::Colour(0xFFE8A52E),
-             /*helpFaceBot*/    juce::Colour(0xFFC9861A),
-             /*helpText*/       juce::Colour(0xFF1A1205)},
-
-            // ---------- 2. Front Panel Bright (warm paper + teal) ----------
-            {"frontPanelBright", "Front Panel Bright", true, false,
-             /*background*/     juce::Colour(0xFFDDDAD2),
-             /*panel*/          juce::Colour(0xFFECEBE5),
-             /*panelAlt*/       juce::Colour(0xFFE4E2DA),
-             /*raised*/         juce::Colour(0xFFFAF9F5),
-             /*border*/         juce::Colour(0xFFB5B1A7),
-             /*borderStrong*/   juce::Colour(0xFF88847B),
-             /*text*/           juce::Colour(0xFF14181C),
-             /*textDim*/        juce::Colour(0xFF343B41),
-             /*textFaint*/      juce::Colour(0xFF535B62),
-             /*textOnAccent*/   juce::Colour(0xFFFFFFFF),
-             /*accent*/         juce::Colour(0xFF096657),
-             /*accentDim*/      juce::Colour(0xFF074F43),
-             /*foh*/            juce::Colour(0xFF7D5206),
-             /*iem*/            juce::Colour(0xFF0D5B7A),
-             /*ok*/             juce::Colour(0xFF1D6E33),
-             /*warn*/           juce::Colour(0xFF8A5706),
-             /*danger*/         juce::Colour(0xFF9E2B25),
-             /*panic*/          juce::Colour(0xFFB82820),
-             /*active*/         juce::Colour(0xFF096657),
-             /*bypassed*/       juce::Colour(0xFFBEB9AE),
-             /*meterLow*/       juce::Colour(0xFF287D3E),
-             /*meterMid*/       juce::Colour(0xFFB87F14),
-             /*meterPeak*/      juce::Colour(0xFFC42D24),
-             /*catMonitor*/     juce::Colour(0xFFA45A17),
-             /*catKeyboard*/    juce::Colour(0xFF0C7362),
-             /*catAccordion*/   juce::Colour(0xFFA83A34),
-             /*catReturn*/      juce::Colour(0xFF245F8F),
-             /*catDefault*/     juce::Colour(0xFF6E757B),
-             /*midiNote*/       juce::Colour(0xFF1D6E33),
-             /*midiCC*/         juce::Colour(0xFF0D5B7A),
-             /*midiPC*/         juce::Colour(0xFF524094),
-             /*midiArm*/        juce::Colour(0xFF8A5706),
-             /*midiOther*/      juce::Colour(0xFF984F10),
-             /*scrim*/          juce::Colour(0xB8202428),
-             /*knobFace*/       juce::Colour(0xFFDAD7CE),
-             /*trackGroove*/    juce::Colour(0xFFC9C6BD),
-             /*knobThumb*/      juce::Colour(0xFF14181C),
-             /*canvas*/         juce::Colour(0xFFDDDAD2),
-             /*sunken*/         juce::Colour(0xFFE0DDD4),
-             /*hairline*/       juce::Colour(0x4214181C),
-             /*hairlineStrong*/ juce::Colour(0x7814181C),
-             /*engrave*/        juce::Colour(0xCA14181C),
-             /*faceTop*/        juce::Colour(0xFFFCFBF8),
-             /*faceBot*/        juce::Colour(0xFFE5E3DC),
-             /*pressTop*/       juce::Colour(0xFFD6D3CB),
-             /*pressBot*/       juce::Colour(0xFFECEBE5),
-             /*bevelHi*/        juce::Colour(0xE6FFFFFF),
-             /*vuFace*/         juce::Colour(0xFFFAF6EB),
-             /*faderCapFoh*/    juce::Colour(0xFFD9A441),
-             /*faderCapIem*/    juce::Colour(0xFF53B9D6),
-             /*helpFaceTop*/    juce::Colour(0xFFE8A52E),
-             /*helpFaceBot*/    juce::Colour(0xFFC9861A),
-             /*helpText*/       juce::Colour(0xFF1A1205)},
+            // 1. Surface Black - the icon palette: black, cyan, amber.
+            makeSurface("studio", "Surface Black",
+                        juce::Colour(0xFF000000), juce::Colour(0xFF3CC8FF),
+                        juce::Colour(0xFF3CC8FF), juce::Colour(0xFFFFB020), true),
+            // 2. Ember - warm charcoal, terracotta, dusty blue.
+            makeSurface("ember", "Ember",
+                        juce::Colour(0xFF14100E), juce::Colour(0xFFE08A5B),
+                        juce::Colour(0xFFD9A05B), juce::Colour(0xFF8FA9C9), true),
+            // 3. Moss - green-black, sage, slate blue.
+            makeSurface("moss", "Moss",
+                        juce::Colour(0xFF0E1210), juce::Colour(0xFF8FBF9F),
+                        juce::Colour(0xFF8FBF9F), juce::Colour(0xFF7FA6BF), true),
+            // 4. Dusk - blue-black, periwinkle, mauve.
+            makeSurface("dusk", "Dusk",
+                        juce::Colour(0xFF0E1016), juce::Colour(0xFF9BA7E8),
+                        juce::Colour(0xFF9BA7E8), juce::Colour(0xFFC9A7D9), true),
+            // 5. Clay - brown-black, clay rose, cool grey.
+            makeSurface("clay", "Clay",
+                        juce::Colour(0xFF141110), juce::Colour(0xFFD89A8C),
+                        juce::Colour(0xFFD89A8C), juce::Colour(0xFFA9B8C9), true),
+            // 6. Steel - cool charcoal, steel blue, brass.
+            makeSurface("steel", "Steel",
+                        juce::Colour(0xFF0F1214), juce::Colour(0xFF7FA6BF),
+                        juce::Colour(0xFF7FA6BF), juce::Colour(0xFFC9B98F), true),
+            // 7. Plum - aubergine-black, muted mauve, sage.
+            makeSurface("plum", "Plum",
+                        juce::Colour(0xFF120E14), juce::Colour(0xFFB08AB8),
+                        juce::Colour(0xFFB08AB8), juce::Colour(0xFF8FBFA9), true),
+            // 8. Ink - near-black, brass, dusty blue.
+            makeSurface("ink", "Ink",
+                        juce::Colour(0xFF08090B), juce::Colour(0xFFC9B98F),
+                        juce::Colour(0xFFC9B98F), juce::Colour(0xFF8FA9C9), true),
+            // 9. Paper - warm paper, deep teal, plum.
+            makeSurface("paper", "Paper",
+                        juce::Colour(0xFFEDEAE3), juce::Colour(0xFF2F6F6A),
+                        juce::Colour(0xFF2F6F6A), juce::Colour(0xFF7A5C8A), false),
+            // 10. Sand - warm cream, olive brown, slate teal.
+            makeSurface("sand", "Sand",
+                        juce::Colour(0xFFE8E2D4), juce::Colour(0xFF8A6A3B),
+                        juce::Colour(0xFF8A6A3B), juce::Colour(0xFF4F6E7A), false),
+            // 11. Fog - cool grey, slate, muted mauve.
+            makeSurface("fog", "Fog",
+                        juce::Colour(0xFFE6E8EA), juce::Colour(0xFF4A5A6A),
+                        juce::Colour(0xFF4A5A6A), juce::Colour(0xFF7A6A8A), false),
         };
         return themes;
     }
 
     static juce::String normalizeThemeId(const juce::String& rawId) {
-        if (rawId == "crimson" || rawId == "scarlett")
-            return "studioScarlett";
-        if (rawId == "sapphire")
-            return "studioSapphire";
-        if (rawId == "highContrast")
+        // Old ids from before the Surface palette set, so saved settings keep
+        // working after the redesign.
+        if (rawId == "crimson" || rawId == "scarlett" || rawId == "studioScarlett")
+            return "ember";
+        if (rawId == "sapphire" || rawId == "studioSapphire")
+            return "steel";
+        if (rawId == "jade" || rawId == "studioJade")
+            return "moss";
+        if (rawId == "daylight" || rawId == "studioDaylight" ||
+            rawId == "frontPanelBright")
+            return "paper";
+        if (rawId == "highContrast" || rawId == "stageBlack" ||
+            rawId == "amberConsole" || rawId == "frontPanelDark")
             return "studio";
-        if (rawId == "stageBlack" || rawId == "amberConsole")
-            return "frontPanelDark";
-        if (rawId == "daylight")
-            return "frontPanelBright";
         return rawId;
     }
 

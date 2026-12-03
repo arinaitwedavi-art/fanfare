@@ -110,7 +110,35 @@ constexpr int kCk88Drawbar1CC = 86;    // 1' drawbar
 // --- Consolidated Paths ---
 inline juce::File getAppDirectory() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("Fanfare");
+        .getChildFile("Surface");
+}
+
+// One-time copy from the old shared Fanfare folder. Surface and Fanfare used to
+// read and write the same directory, so running both fought over settings, the
+// plugin list and the last-opened preset. After this runs once, they are
+// separate and can coexist.
+inline void migrateLegacyAppDirectory() {
+    const auto legacy =
+        juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+            .getChildFile("Fanfare");
+    const auto current = getAppDirectory();
+
+    if (!legacy.isDirectory() || current.exists())
+        return;
+
+    if (!current.createDirectory().wasOk())
+        return;
+
+    for (const auto &entry :
+         juce::RangedDirectoryIterator(legacy, true, "*", juce::File::findFiles)) {
+        const auto rel = entry.getFile().getRelativePathFrom(legacy);
+        // Backups and logs are regenerated; copying them wastes time and space.
+        if (rel.startsWith("backups") || rel.endsWithIgnoreCase(".txt"))
+            continue;
+        auto dest = current.getChildFile(rel);
+        dest.getParentDirectory().createDirectory();
+        entry.getFile().copyFileTo(dest);
+    }
 }
 inline juce::File getVst3Directory() {
 #if JUCE_MAC

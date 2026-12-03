@@ -94,7 +94,7 @@ inline std::atomic<Level> currentMinLevel{Level::Info};
 inline juce::File getLogFile() {
   static const juce::File f =
       juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-          .getChildFile("Fanfare")
+          .getChildFile("Surface")
           .getChildFile("OpenRig_log.txt");
   return f;
 }

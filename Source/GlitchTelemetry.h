@@ -151,7 +151,7 @@ public:
     static juce::File getDefaultLogFile() {
         auto appData =
             juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                .getChildFile("Fanfare");
+                .getChildFile("Surface");
         return appData.getChildFile("audio_underrun_log.txt");
     }
 

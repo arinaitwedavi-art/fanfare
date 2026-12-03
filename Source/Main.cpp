@@ -52,6 +52,10 @@ public:
     FanfareLog::setupCrashHandlers();
 #endif
 
+    // Move from the old shared %APPDATA%\Fanfare folder on first launch, so
+    // Surface and Fanfare can never collide again.
+    FanfareConstants::migrateLegacyAppDirectory();
+
     ThemeManager::getInstance().loadFromSettings();
     splashScreen = std::make_unique<Fanfare::FanfareSplashScreen>();
     splashScreen->setStage(0.16f, "Initializing stage engine...");
@@ -72,9 +76,27 @@ public:
       if (auto *mc = dynamic_cast<MainComponent *>(mainWindow->getContentComponent()))
         mc->onStartupSplashFinished();
     }
+
+    appInitialised = true;
   }
 
   void shutdown() override {
+    // A second instance that lost the single-instance race never built a
+    // window or an engine, so there is nothing to tear down.
+    if (!appInitialised)
+      return;
+
+#ifdef _WIN32
+    // Start the watchdog FIRST. It used to be started at the end of shutdown,
+    // after plugin teardown and the snapshot flush -- so when a plugin wedged
+    // teardown the watchdog was never created and the process stayed alive
+    // holding the whole rack in RAM.
+    std::thread([] {
+      std::this_thread::sleep_for(std::chrono::seconds(6));
+      TerminateProcess(GetCurrentProcess(), 0);
+    }).detach();
+#endif
+
     LOG_INFO("Surface shutting down cleanly. Flushing log...");
     FanfareLog::flushLog();
     splashScreen = nullptr;
@@ -273,6 +295,9 @@ public:
   };
 
 private:
+  // False when this process lost the single-instance race and never built a
+  // window or an engine. shutdown() must not run teardown in that case.
+  bool appInitialised = false;
   std::unique_ptr<Fanfare::FanfareSplashScreen> splashScreen;
   std::unique_ptr<MainWindow> mainWindow;
 #if JUCE_MAC
@@ -293,7 +318,7 @@ static juce::JUCEApplicationBase *juce_CreateApplication() {
   return new FanfareApplication();
 }
 
-extern "C" int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int) {
+extern "C" int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
   juce::JUCEApplicationBase::createInstance = &juce_CreateApplication;
 
   juce::ScopedJuceInitialiser_GUI libraryInitialiser;
@@ -301,13 +326,18 @@ extern "C" int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int) {
       juce::JUCEApplicationBase::createInstance());
   jassert(app != nullptr);
 
-  app->initialise(juce::String(lpCmdLine));
+  // initialiseApp() is where JUCE takes the single-instance lock, calls
+  // initialise(), and registers the broadcast listener that delivers
+  // anotherInstanceStarted(). The old code called initialise() directly and
+  // skipped all three, so "one instance only" never applied: every launch
+  // became another full process holding another rack in RAM.
+  if (!app->initialiseApp())
+    return app->shutdownApp();
 
   while (!juce::MessageManager::getInstance()->hasStopMessageBeenSent())
     runDispatchLoopSEH();
 
-  app->shutdown();
-  return 0;
+  return app->shutdownApp();
 }
 #else
 START_JUCE_APPLICATION(FanfareApplication)

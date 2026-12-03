@@ -8,6 +8,8 @@
 #include "RackSlot.h"
 #include "ThemeManager.h"
 #include <JuceHeader.h>
+#include <cmath>
+#include <map>
 
 
 /**
@@ -703,14 +705,35 @@ public:
     quickLearn.active = true;
     quickLearn.hasCC = false;
     quickLearn.hasParam = false;
+    quickLearn.armedAtMs = (juce::int64) juce::Time::getMillisecondCounter();
+    quickLearn.baseline.clear();
+    quickLearn.bestDelta = 0.0f;
+    quickLearn.bestChain = -1;
+    quickLearn.bestParam = -1;
+    quickLearn.commitPending = false;
 
-    // Attach parameter-change listeners to all plugins (ParamChangeDetector
-    // already dispatches via callAsync)
+    // Snapshot every parameter BEFORE listening, so we can tell a real hand
+    // movement from the burst of callbacks a plugin emits when its editor
+    // opens or the host reloads state.
+    for (int i = 0; i < slot.getChainSize(); ++i) {
+      if (auto *p = slot.getPluginInstance(i)) {
+        auto &params = p->getParameters();
+        for (int j = 0; j < (int)params.size(); ++j)
+          quickLearn.baseline[i * 100000 + j] = params[j]->getValue();
+      }
+    }
+
     paramDetector.safeOwner = this;
     paramDetector.onParameterChanged = [this](juce::AudioProcessor *proc,
                                               int paramIdx) {
-      if (!quickLearn.active)
+      if (!quickLearn.active || quickLearn.hasParam)
         return;
+
+      // Ignore the first 200 ms: that window is editor-open noise, not a hand.
+      if ((juce::int64) juce::Time::getMillisecondCounter() -
+              quickLearn.armedAtMs < 200)
+        return;
+
       int chainIdx = -1;
       for (int i = 0; i < slot.getChainSize(); ++i) {
         if (slot.getPluginInstance(i) == proc) {
@@ -720,8 +743,33 @@ public:
       }
       if (chainIdx < 0)
         return;
+      if (paramIdx < 0 || paramIdx >= (int) proc->getParameters().size())
+        return;
 
-      onParamWiggled(chainIdx, paramIdx);
+      const float now = proc->getParameters()[paramIdx]->getValue();
+      auto it = quickLearn.baseline.find(chainIdx * 100000 + paramIdx);
+      if (it == quickLearn.baseline.end())
+        return;
+
+      const float delta = std::abs(now - it->second);
+      if (delta < 0.004f)
+        return;   // float jitter, not a movement
+
+      if (delta > quickLearn.bestDelta) {
+        quickLearn.bestDelta = delta;
+        quickLearn.bestChain = chainIdx;
+        quickLearn.bestParam = paramIdx;
+      }
+
+      // Let a macro settle, then commit the parameter that moved most.
+      if (!quickLearn.commitPending) {
+        quickLearn.commitPending = true;
+        juce::Component::SafePointer<CCMappingComponent> safe(this);
+        juce::Timer::callAfterDelay(180, [safe] {
+          if (safe != nullptr)
+            safe->commitQuickParam();
+        });
+      }
     };
 
     for (int i = 0; i < slot.getChainSize(); ++i) {
@@ -744,8 +792,18 @@ public:
     LearnBus::getInstance().arm(t, cb);
 
     statusLabel.setText(
-        "QUICK LEARN: wiggle a CC then a plugin knob (either order).",
+        "QUICK LEARN: move a plugin knob, then a CC (either order).",
         juce::dontSendNotification);
+  }
+
+  // Commits the parameter that moved most since Quick Learn was armed.
+  void commitQuickParam() {
+    quickLearn.commitPending = false;
+    if (!quickLearn.active || quickLearn.hasParam)
+      return;
+    if (quickLearn.bestChain < 0 || quickLearn.bestParam < 0)
+      return;
+    onParamWiggled(quickLearn.bestChain, quickLearn.bestParam);
   }
 
   void disarmQuickLearn() {
@@ -1328,6 +1386,17 @@ private:
     int paramIndex = -1;
     juce::String paramId;
     juce::String paramName;
+    // Quick Learn used to bind whichever parameter reported a change first --
+    // and plugins dump every parameter when their editor opens, so "Main
+    // Volume" won almost every time. We now snapshot values at arm time and
+    // only accept a parameter that actually moved, then commit the biggest
+    // mover after a short settle window (a macro can move several at once).
+    juce::int64 armedAtMs = 0;
+    std::map<int, float> baseline;   // chain * 100000 + paramIndex -> value
+    float bestDelta = 0.0f;
+    int bestChain = -1;
+    int bestParam = -1;
+    bool commitPending = false;
   } quickLearn;
 
   // Detect duplicate/conflict for a candidate binding label. Returns a

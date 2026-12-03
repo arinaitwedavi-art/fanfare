@@ -109,9 +109,14 @@ void BoutiqueLookAndFeel::drawSegmentedMeterBar(juce::Graphics& g,
   const float segH = juce::jmax(1.0f, (barArea.getHeight() - (numSegments - 1) * gap) / (float)numSegments);
   const float clamped = juce::jlimit(0.0f, 1.0f, levelNormalized);
   const int activeSegs = (int)std::round(clamped * (float)numSegments);
-  const auto unlitBase = ThemeManager::get(Theme::Role::bypassed).withAlpha(0.28f);
 
   for (int i = 0; i < numSegments; ++i) {
+    // Surface: a meter lights only what is actually happening. Unlit
+    // segments are not drawn at all, so there is no dim ladder behind the
+    // signal.
+    if (i >= activeSegs)
+      continue;
+
     float segY = barArea.getBottom() - (i + 1) * segH - i * gap;
     juce::Rectangle<float> segRect(barArea.getX(), segY, barArea.getWidth(), segH);
 
@@ -119,11 +124,7 @@ void BoutiqueLookAndFeel::drawSegmentedMeterBar(juce::Graphics& g,
     float pos = (float)i / (float)(numSegments - 1);
     juce::Colour zoneCol = (pos < 0.62f) ? lowCol : ((pos < 0.86f) ? midCol : highCol);
 
-    if (i < activeSegs) {
-      g.setColour(zoneCol);
-    } else {
-      g.setColour(unlitBase.interpolatedWith(zoneCol, 0.10f));
-    }
+    g.setColour(zoneCol);
     g.fillRect(segRect);
   }
 }
@@ -136,8 +137,7 @@ void BoutiqueLookAndFeel::drawStereoSegmentedMeter(juce::Graphics& g,
                                                    juce::Colour lowCol,
                                                    juce::Colour midCol,
                                                    juce::Colour highCol) {
-  Fanfare::ModalFrame::paintRecessedWell(g, area, 2.0f);
-  auto inner = area.reduced(2.0f);
+  auto inner = area.reduced(1.0f);
   const float midGap = 1.5f;
   float barW = juce::jmax(1.0f, (inner.getWidth() - midGap) * 0.5f);
   juce::Rectangle<float> lBar(inner.getX(), inner.getY(), barW, inner.getHeight());
