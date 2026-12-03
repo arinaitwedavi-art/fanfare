@@ -2718,7 +2718,7 @@ void RackSlotComponent::showStripActionsMenu() {
           case 20: case 21: case 22:
             if (safe->onShowPluginMenu) safe->onShowPluginMenu(r - 20);
             break;
-          case 30: safe->showChannelSetupDrawer(safe.get()); break;
+          case 30: safe->showChannelSetupDrawer(safe.getComponent()); break;
           case 31: if (safe->onShowCCDialog) safe->onShowCCDialog(0); break;
           case 32: if (safe->onShowNoteRangeDialog) safe->onShowNoteRangeDialog(); break;
           default: break;
