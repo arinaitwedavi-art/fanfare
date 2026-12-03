@@ -2213,7 +2213,7 @@ public:
 
         // Remember hardware-originated CCs so the feedback path never echoes
         // the value the device just sent back to it.
-        MidiFeedbackBus::getInstance().noteIncoming(msg.getChannel(), ccNum,
+        Fanfare::MidiFeedbackBus::getInstance().noteIncoming(msg.getChannel(), ccNum,
                                                     ccVal);
 
         // FOH Level Control
