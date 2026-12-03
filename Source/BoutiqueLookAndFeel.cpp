@@ -1212,6 +1212,11 @@ void BoutiqueLookAndFeel::drawLinearSliderBackground(juce::Graphics &g, int x, i
     busCol = t.foh;
   else if (id == "iem" || id == "master_iem")
     busCol = t.iem;
+  // A freely picked per-channel colour overrides the bus colour on the fader.
+  const int customCol =
+      (int)slider.getProperties().getWithDefault("channelColour", 0);
+  if (customCol != 0)
+    busCol = juce::Colour((juce::uint32)customCol);
 
   if (slider.isVertical()) {
     if (t.isStudio()) {

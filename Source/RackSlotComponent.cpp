@@ -1284,6 +1284,14 @@ void RackSlotComponent::paint(juce::Graphics &g) {
   const float borderTintAmt =
       hasDistinctColor ? (isCustomColor ? (slot.isBypassed() ? 0.22f : 0.50f) : 0.25f) : 0.0f;
 
+  // A freely picked channel colour also drives the fader fill. The colour is
+  // purely cosmetic and is saved with the song.
+  if (isCustomColor)
+    channelSlider.getProperties().set("channelColour",
+                                     (int)slot.getChannelColor().getARGB());
+  else
+    channelSlider.getProperties().remove("channelColour");
+
   if (isCollapsed) {
     auto bounds = getLocalBounds().toFloat().reduced(0.5f);
 
