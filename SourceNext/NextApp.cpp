@@ -8,6 +8,7 @@
 #include "Version.h"
 #include "FanfareEngine.h"
 #include "AppSettings.h"
+#include "MidiFeedbackBus.h"
 
 namespace surface {
 
@@ -358,17 +359,33 @@ private:
 
 class SettingsFeedbackPanel : public juce::Component {
 public:
-  SettingsFeedbackPanel() {
+  SettingsFeedbackPanel(std::function<void(const juce::String &)> outCb,
+                        std::function<void(bool)> enCb, bool enabled,
+                        const juce::String &currentId)
+      : onOutput(std::move(outCb)), onEnable(std::move(enCb)) {
     addAndMakeVisible(enable);
     enable.setButtonText("Enable MIDI feedback to the phone");
-    enable.setToggleState(true, juce::dontSendNotification);
+    enable.setToggleState(enabled, juce::dontSendNotification);
+    enable.onClick = [this] {
+      if (onEnable)
+        onEnable(enable.getToggleState());
+    };
     addAndMakeVisible(outL); settingsLabel(outL, "OUTPUT");
     addAndMakeVisible(outB); settingsCombo(outB);
     const auto outs = juce::MidiOutput::getAvailableDevices();
-    for (int i = 0; i < outs.size(); ++i)
+    for (int i = 0; i < outs.size(); ++i) {
+      ids.push_back(outs[i].identifier);
       outB.addItem(outs[i].name, i + 1);
-    if (!outs.isEmpty())
+      if (outs[i].identifier == currentId)
+        outB.setSelectedId(i + 1, juce::dontSendNotification);
+    }
+    if (outB.getSelectedId() == 0 && !ids.empty())
       outB.setSelectedId(1, juce::dontSendNotification);
+    outB.onChange = [this] {
+      const int i = outB.getSelectedId() - 1;
+      if (i >= 0 && i < (int)ids.size() && onOutput)
+        onOutput(ids[i]);
+    };
     addAndMakeVisible(echoL); settingsLabel(echoL, "ECHO SUPPRESSION");
     addAndMakeVisible(echoB); settingsCombo(echoB);
     echoB.addItemList({"400 ms","700 ms","1000 ms"}, 1);
@@ -389,6 +406,9 @@ public:
     noteL.setBounds(r.removeFromTop(30));
   }
 private:
+  std::function<void(const juce::String &)> onOutput;
+  std::function<void(bool)> onEnable;
+  std::vector<juce::String> ids;
   juce::ToggleButton enable;
   juce::Label outL, echoL, noteL;
   juce::ComboBox outB, echoB;
@@ -430,7 +450,10 @@ class SettingsComponent : public juce::Component {
 public:
   SettingsComponent(juce::AudioDeviceManager &dm, std::function<void(bool)> fader,
                     std::function<void(int, int)> theme, int themeIndex,
-                    int modeIndex)
+                    int modeIndex,
+                    std::function<void(const juce::String &)> fbOut,
+                    std::function<void(bool)> fbEnable, bool fbEnabled,
+                    const juce::String &fbId)
       : tabs(juce::TabbedButtonBar::TabsAtTop) {
     addAndMakeVisible(tabs);
     tabs.setTabBarDepth(46);
@@ -440,7 +463,10 @@ public:
                 new SettingsAppearancePanel(std::move(fader), std::move(theme),
                                             themeIndex, modeIndex),
                 true);
-    tabs.addTab("Feedback", kPanel2, new SettingsFeedbackPanel(), true);
+    tabs.addTab("Feedback", kPanel2,
+                new SettingsFeedbackPanel(std::move(fbOut), std::move(fbEnable),
+                                          fbEnabled, fbId),
+                true);
     tabs.addTab("About", kPanel2, new SettingsAboutPanel(), true);
     tabs.setCurrentTabIndex(1);
   }
@@ -454,12 +480,16 @@ class SettingsWindow : public juce::DocumentWindow {
 public:
   SettingsWindow(juce::AudioDeviceManager &dm, std::function<void(bool)> fader,
                  std::function<void(int, int)> theme, int themeIndex,
-                 int modeIndex, std::function<void()> closed)
+                 int modeIndex,
+                 std::function<void(const juce::String &)> fbOut,
+                 std::function<void(bool)> fbEnable, bool fbEnabled,
+                 const juce::String &fbId, std::function<void()> closed)
       : DocumentWindow("Settings", kBg, DocumentWindow::allButtons),
         onClosed(std::move(closed)) {
     setUsingNativeTitleBar(true);
     setContentOwned(new SettingsComponent(dm, std::move(fader), std::move(theme),
-                                          themeIndex, modeIndex),
+                                          themeIndex, modeIndex, std::move(fbOut),
+                                          std::move(fbEnable), fbEnabled, fbId),
                     true);
     setResizable(true, true);
     centreWithSize(1100, 760);
@@ -514,6 +544,9 @@ public:
     themeIndex = Fanfare::AppSettings::getInstance().getInt("themeIndex", 0);
     themeMode = Fanfare::AppSettings::getInstance().getInt("themeMode", 0);
     applySurfaceTheme(themeIndex, themeMode);
+    feedbackDeviceId = Fanfare::AppSettings::getInstance().getString("feedbackDevice", {});
+    feedbackEnabled = Fanfare::AppSettings::getInstance().getBool("feedbackEnabled", true);
+    openFeedback();
     addAndMakeVisible(panic);
     panic.setButtonText("PANIC");
     panic.setColour(juce::TextButton::buttonColourId, kDanger);
@@ -541,7 +574,7 @@ public:
     statusLabel.setColour(juce::Label::textColourId, kDim);
     statusLabel.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
     statusLabel.setJustificationType(juce::Justification::centredLeft);
-    startTimer(500);
+    startTimerHz(30);
 
     const auto midiInputs = juce::MidiInput::getAvailableDevices();
     midiDeviceName = midiInputs.isEmpty() ? "All MIDI inputs · 16 parts"
@@ -583,6 +616,7 @@ public:
   ~SurfaceComponent() override {
     stopTimer();
     settingsWindow.reset();
+    feedbackOut.reset();
     closeParamEditor();
     detachParamListener();
     deviceManager.removeMidiInputDeviceCallback({}, this);
@@ -898,6 +932,14 @@ private:
 
   // ---- plugin browser (milestone 3) ----
   void timerCallback() override {
+    if (feedbackOut != nullptr) {
+      Fanfare::MidiFeedbackBus::getInstance().drain(
+          [this](int channel, int cc, int value) {
+            if (feedbackOut != nullptr)
+              feedbackOut->sendMessageNow(
+                  juce::MidiMessage::controllerEvent(channel, cc, value));
+          });
+    }
     if (auto *d = deviceManager.getCurrentAudioDevice()) {
       const auto name = d->getTypeName() + " · " + d->getName();
       if (name != audioDeviceName) {
@@ -915,6 +957,7 @@ private:
             if (std::abs(v - w.value) > 0.002f) {
               w.value = v;
               valuesChanged = true;
+              pushWidget(w);
             }
           }
         }
@@ -1083,6 +1126,21 @@ private:
     if (w.paramIndex < (int)params.size())
       params[w.paramIndex]->setValueNotifyingHost(
           juce::jlimit(0.0f, 1.0f, w.value));
+  }
+
+  void openFeedback() {
+    feedbackOut.reset();
+    if (!feedbackEnabled || feedbackDeviceId.isEmpty())
+      return;
+    feedbackOut = juce::MidiOutput::openDevice(feedbackDeviceId);
+  }
+
+  void pushWidget(const Widget &w) {
+    if (w.cc < 0)
+      return;
+    Fanfare::MidiFeedbackBus::getInstance().push(
+        w.channel, w.cc,
+        juce::jlimit(0, 127, juce::roundToInt(w.value * 127.0f)));
   }
 
   // ---- Visual widget canvas ----
@@ -1553,6 +1611,7 @@ private:
     } else if (w.kind == Widget::Button) {
       w.value = w.toggle ? (w.value > 0.5f ? 0.0f : 1.0f) : 1.0f;
       applyWidgetToPlugin(w);
+      pushWidget(w);
     }
     repaint();
   }
@@ -1584,8 +1643,10 @@ private:
         w.value = juce::jlimit(0.0f, 1.0f, startValue - d.y / 300.0f);
       }
     }
-    if (!editMode && editingValue)
+    if (!editMode && editingValue) {
       applyWidgetToPlugin(w);
+      pushWidget(w);
+    }
     repaint();
   }
 
@@ -1639,6 +1700,17 @@ private:
           repaint();
         },
         themeIndex, themeMode,
+        [this](const juce::String &id) {
+          feedbackDeviceId = id;
+          Fanfare::AppSettings::getInstance().setString("feedbackDevice", id);
+          openFeedback();
+        },
+        [this](bool on) {
+          feedbackEnabled = on;
+          Fanfare::AppSettings::getInstance().setBool("feedbackEnabled", on);
+          openFeedback();
+        },
+        feedbackEnabled, feedbackDeviceId,
         [safe] {
           juce::MessageManager::callAsync([safe] {
             if (safe)
@@ -1680,6 +1752,9 @@ private:
   std::unique_ptr<ParamListener> paramListener;
   juce::AudioProcessor *listeningPlugin = nullptr;
   juce::Component::SafePointer<juce::DialogWindow> paramEditorWindow;
+  std::unique_ptr<juce::MidiOutput> feedbackOut;
+  juce::String feedbackDeviceId;
+  bool feedbackEnabled = true;
   bool plainFaders = false;
   int themeIndex = 0;
   int themeMode = 0;
