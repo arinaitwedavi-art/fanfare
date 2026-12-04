@@ -554,6 +554,9 @@ public:
     panic.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     panic.onClick = [] {};
 
+    addAndMakeVisible(rigBtn);
+    rigBtn.onClick = [this] { showRigMenu(); };
+
     for (int i = 0; i < 4; ++i) {
       auto *b = new juce::TextButton(kTabs[i]);
       b->setClickingTogglesState(false);
@@ -871,6 +874,7 @@ public:
   void resized() override {
     auto header = getLocalBounds().removeFromTop(96);
     panic.setBounds(getWidth() - 120, 28, 92, 40);
+    rigBtn.setBounds(360, 30, 84, 36);
 
     auto tabRow = juce::Rectangle<int>(0, 96, getWidth(), 72);
     const int tabW = 118;
@@ -1164,7 +1168,7 @@ private:
     return FanfareConstants::getAppDirectory().getChildFile("next-rig.json");
   }
 
-  void saveRig() {
+  void saveRigTo(const juce::File &f) {
     juce::DynamicObject::Ptr root = new juce::DynamicObject();
     root->setProperty("version", 1);
     root->setProperty("theme", themeIndex);
@@ -1195,13 +1199,14 @@ private:
       arr.add(juce::var(o.get()));
     }
     root->setProperty("widgets", juce::var(arr));
-    auto f = rigFile();
-    f.getParentDirectory().createDirectory();
-    f.replaceWithText(juce::JSON::toString(juce::var(root.get()), false));
+    auto out = f;
+    out.getParentDirectory().createDirectory();
+    out.replaceWithText(juce::JSON::toString(juce::var(root.get()), false));
   }
 
-  void loadRig() {
-    auto f = rigFile();
+  void saveRig() { saveRigTo(rigFile()); }
+
+  void loadRigFrom(const juce::File &f) {
     if (!f.existsAsFile())
       return;
     auto parsed = juce::JSON::parse(f.loadFileAsString());
@@ -1243,6 +1248,50 @@ private:
     }
     applySurfaceTheme(themeIndex, themeMode);
     openFeedback();
+  }
+
+  void loadRig() { loadRigFrom(rigFile()); }
+
+  void saveRigAs() {
+    auto chooser = std::make_shared<juce::FileChooser>(
+        "Save rig as JSON...",
+        FanfareConstants::getAppDirectory().getChildFile("SurfaceRig.json"),
+        "*.json");
+    juce::Component::SafePointer<SurfaceComponent> safe(this);
+    chooser->launchAsync(
+        juce::FileBrowserComponent::saveMode |
+            juce::FileBrowserComponent::canSelectFiles |
+            juce::FileBrowserComponent::warnAboutOverwriting,
+        [safe, chooser](const juce::FileChooser &fc) {
+          if (!safe)
+            return;
+          auto f = fc.getResult();
+          if (f == juce::File{})
+            return;
+          if (f.getFileExtension().isEmpty())
+            f = f.withFileExtension(".json");
+          safe->saveRigTo(f);
+          safe->saveRig();
+        });
+  }
+
+  void loadRigAs() {
+    auto chooser = std::make_shared<juce::FileChooser>(
+        "Load rig JSON...", FanfareConstants::getAppDirectory(), "*.json");
+    juce::Component::SafePointer<SurfaceComponent> safe(this);
+    chooser->launchAsync(
+        juce::FileBrowserComponent::openMode |
+            juce::FileBrowserComponent::canSelectFiles,
+        [safe, chooser](const juce::FileChooser &fc) {
+          if (!safe)
+            return;
+          auto f = fc.getResult();
+          if (f == juce::File{})
+            return;
+          safe->loadRigFrom(f);
+          safe->saveRig();
+          safe->repaint();
+        });
   }
 
   // ---- Visual widget canvas ----
@@ -1783,8 +1832,24 @@ private:
     return false;
   }
 
-  void openSettings() {
-    if (settingsWindow) {
+  void showRigMenu() {
+    juce::PopupMenu m;
+    m.addItem(1, "Save rig as... (.json)");
+    m.addItem(2, "Load rig... (.json)");
+    m.addSeparator();
+    m.addItem(3, "Reveal data folder");
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&rigBtn),
+                    [this](int result) {
+                      if (result == 1)
+                        saveRigAs();
+                      else if (result == 2)
+                        loadRigAs();
+                      else if (result == 3)
+                        rigFile().getParentDirectory().revealToUser();
+                    });
+  }
+
+  void openSettings() {    if (settingsWindow) {
       settingsWindow->toFront(true);
       return;
     }
@@ -1893,6 +1958,7 @@ private:
   int lastPluginCount = -1;
   juce::OwnedArray<juce::TextButton> tabs;
   juce::TextButton panic;
+  juce::TextButton rigBtn{"Rig"};
   int active = 0;
 };
 
