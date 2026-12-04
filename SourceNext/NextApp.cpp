@@ -9,6 +9,7 @@
 #include "FanfareEngine.h"
 #include "AppSettings.h"
 #include "MidiFeedbackBus.h"
+#include "FanfareConstants.h"
 
 namespace surface {
 
@@ -607,14 +608,16 @@ public:
 
     // Audio + MIDI: the engine runs inside the audio callback. A plugin is
     // loaded in the next commit; for now this proves the device/engine path.
-    deviceManager.initialise(2, 2, nullptr, true);
+    deviceManager.initialise(2, 4, nullptr, true);
     deviceManager.addAudioCallback(this);
     deviceManager.addMidiInputDeviceCallback({}, this);
+    loadRig();
     repaint();
   }
 
   ~SurfaceComponent() override {
     stopTimer();
+    saveRig();
     settingsWindow.reset();
     feedbackOut.reset();
     closeParamEditor();
@@ -988,6 +991,16 @@ private:
     statusLabel.setText(n > 0 ? juce::String(n) + " VST3 found. Pick one and Load."
                               : "No VST3 found. Press Scan.",
                         juce::dontSendNotification);
+    if (pendingPluginPath.isNotEmpty()) {
+      for (int i = 0; i < n; ++i) {
+        if (engine.getAvailablePluginPath(i) == pendingPluginPath) {
+          pluginBox.setSelectedId(i + 1, juce::dontSendNotification);
+          pendingPluginPath.clear();
+          loadSelectedPlugin();
+          break;
+        }
+      }
+    }
     repaint();
   }
 
@@ -1012,6 +1025,10 @@ private:
       juce::MessageManager::callAsync([this, ok, error, name] {
         if (ok)
           loadedPluginName = name;
+        if (ok) {
+          loadedPluginPath = engine.getAvailablePluginPath(idx);
+          saveRig();
+        }
         statusLabel.setText(ok ? ("Loaded " + name + ". Play the keyboard.")
                                : ("Load failed: " + error),
                             juce::dontSendNotification);
@@ -1141,6 +1158,91 @@ private:
     Fanfare::MidiFeedbackBus::getInstance().push(
         w.channel, w.cc,
         juce::jlimit(0, 127, juce::roundToInt(w.value * 127.0f)));
+  }
+
+  juce::File rigFile() const {
+    return FanfareConstants::getAppDirectory().getChildFile("next-rig.json");
+  }
+
+  void saveRig() {
+    juce::DynamicObject::Ptr root = new juce::DynamicObject();
+    root->setProperty("version", 1);
+    root->setProperty("theme", themeIndex);
+    root->setProperty("mode", themeMode);
+    root->setProperty("plainFaders", plainFaders);
+    root->setProperty("feedbackDevice", feedbackDeviceId);
+    root->setProperty("feedbackEnabled", feedbackEnabled);
+    root->setProperty("pluginPath", loadedPluginPath);
+    juce::Array<juce::var> arr;
+    for (auto &w : widgets) {
+      juce::DynamicObject::Ptr o = new juce::DynamicObject();
+      o->setProperty("kind", (int)w.kind);
+      o->setProperty("id", w.id);
+      o->setProperty("label", w.label);
+      o->setProperty("x", w.b.getX());
+      o->setProperty("y", w.b.getY());
+      o->setProperty("w", w.b.getWidth());
+      o->setProperty("h", w.b.getHeight());
+      o->setProperty("colour", (int)w.colour.getARGB());
+      o->setProperty("value", w.value);
+      o->setProperty("toggle", w.toggle);
+      o->setProperty("cc", w.cc);
+      o->setProperty("ch", w.channel);
+      o->setProperty("phone", w.showOnPhone);
+      o->setProperty("paramIndex", w.paramIndex);
+      o->setProperty("paramId", w.paramId);
+      o->setProperty("chain", w.chainIndex);
+      arr.add(juce::var(o.get()));
+    }
+    root->setProperty("widgets", juce::var(arr));
+    auto f = rigFile();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText(juce::JSON::toString(juce::var(root.get()), false));
+  }
+
+  void loadRig() {
+    auto f = rigFile();
+    if (!f.existsAsFile())
+      return;
+    auto parsed = juce::JSON::parse(f.loadFileAsString());
+    auto *root = parsed.getDynamicObject();
+    if (!root)
+      return;
+    themeIndex = (int)root->getProperty("theme");
+    themeMode = (int)root->getProperty("mode");
+    plainFaders = (bool)root->getProperty("plainFaders");
+    feedbackDeviceId = root->getProperty("feedbackDevice").toString();
+    feedbackEnabled = (bool)root->getProperty("feedbackEnabled");
+    loadedPluginPath = root->getProperty("pluginPath").toString();
+    pendingPluginPath = loadedPluginPath;
+    if (auto *a = root->getProperty("widgets").getArray()) {
+      widgets.clear();
+      for (auto &v : *a) {
+        auto *o = v.getDynamicObject();
+        if (!o)
+          continue;
+        Widget w;
+        w.kind = (Widget::Kind)juce::jlimit(0, 3, (int)o->getProperty("kind"));
+        w.id = o->getProperty("id").toString();
+        w.label = o->getProperty("label").toString();
+        w.b = { (float)(double)o->getProperty("x"),
+                (float)(double)o->getProperty("y"),
+                (float)(double)o->getProperty("w"),
+                (float)(double)o->getProperty("h") };
+        w.colour = juce::Colour((juce::uint32)(int)o->getProperty("colour"));
+        w.value = (float)(double)o->getProperty("value");
+        w.toggle = (bool)o->getProperty("toggle");
+        w.cc = (int)o->getProperty("cc");
+        w.channel = (int)o->getProperty("ch");
+        w.showOnPhone = (bool)o->getProperty("phone");
+        w.paramIndex = (int)o->getProperty("paramIndex");
+        w.paramId = o->getProperty("paramId").toString();
+        w.chainIndex = (int)o->getProperty("chain");
+        widgets.push_back(w);
+      }
+    }
+    applySurfaceTheme(themeIndex, themeMode);
+    openFeedback();
   }
 
   // ---- Visual widget canvas ----
@@ -1273,6 +1375,7 @@ private:
     w.colour = kAccent;
     widgets.push_back(w);
     selectedWidget = (int)widgets.size() - 1;
+    saveRig();
     repaint();
   }
 
@@ -1653,6 +1756,7 @@ private:
   void mouseUp(const juce::MouseEvent &) override {
     resizing = false;
     editingValue = false;
+    saveRig();
   }
 
   bool keyPressed(const juce::KeyPress &key) override {
@@ -1662,6 +1766,7 @@ private:
             selectedWidget < (int)widgets.size()) {
           widgets.erase(widgets.begin() + selectedWidget);
           selectedWidget = -1;
+          saveRig();
           repaint();
           return true;
         }
@@ -1688,6 +1793,7 @@ private:
         deviceManager,
         [this](bool plain) {
           plainFaders = plain;
+          saveRig();
           repaint();
         },
         [this](int theme, int mode) {
@@ -1697,6 +1803,7 @@ private:
           auto &s = Fanfare::AppSettings::getInstance();
           s.setInt("themeIndex", themeIndex);
           s.setInt("themeMode", themeMode);
+          saveRig();
           repaint();
         },
         themeIndex, themeMode,
@@ -1704,11 +1811,13 @@ private:
           feedbackDeviceId = id;
           Fanfare::AppSettings::getInstance().setString("feedbackDevice", id);
           openFeedback();
+          saveRig();
         },
         [this](bool on) {
           feedbackEnabled = on;
           Fanfare::AppSettings::getInstance().setBool("feedbackEnabled", on);
           openFeedback();
+          saveRig();
         },
         feedbackEnabled, feedbackDeviceId,
         [safe] {
@@ -1755,6 +1864,8 @@ private:
   std::unique_ptr<juce::MidiOutput> feedbackOut;
   juce::String feedbackDeviceId;
   bool feedbackEnabled = true;
+  juce::String loadedPluginPath;
+  juce::String pendingPluginPath;
   bool plainFaders = false;
   int themeIndex = 0;
   int themeMode = 0;
