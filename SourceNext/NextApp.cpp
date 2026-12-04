@@ -76,16 +76,41 @@ void applySurfaceTheme(int theme, int mode, int accent) {
   laf.setColour(juce::ComboBox::arrowColourId, kMuted);
   laf.setColour(juce::ToggleButton::textColourId, kText);
   laf.setColour(juce::ToggleButton::tickColourId, kAccent);
+  laf.setColour(juce::PopupMenu::backgroundColourId, kCard);
+  laf.setColour(juce::PopupMenu::textColourId, kText);
+  laf.setColour(juce::PopupMenu::highlightedBackgroundColourId, kCard2);
+  laf.setColour(juce::PopupMenu::highlightedTextColourId, kAccent);
+  laf.setColour(juce::TextEditor::backgroundColourId, kCard2);
+  laf.setColour(juce::TextEditor::textColourId, kText);
+  laf.setColour(juce::TextEditor::outlineColourId, kLine);
 }
 
 class SurfaceLookAndFeel : public juce::LookAndFeel_V4 {
 public:
   SurfaceLookAndFeel() {
     applySurfaceTheme(0, 0, -1);
+    setThemeColours();
+  }
+  void setThemeColours() {
+    setColour(juce::ResizableWindow::backgroundColourId, kBg);
+    setColour(juce::TextButton::buttonColourId, kCard2);
+    setColour(juce::TextButton::buttonOnColourId, kAccent);
+    setColour(juce::TextButton::textColourOffId, kText);
+    setColour(juce::TextButton::textColourOnId, kAccentInk);
+    setColour(juce::Label::textColourId, kText);
+    setColour(juce::ComboBox::backgroundColourId, kCard2);
+    setColour(juce::ComboBox::textColourId, kText);
+    setColour(juce::ComboBox::outlineColourId, kLine);
+    setColour(juce::ComboBox::arrowColourId, kMuted);
+    setColour(juce::ToggleButton::textColourId, kText);
+    setColour(juce::ToggleButton::tickColourId, kAccent);
     setColour(juce::PopupMenu::backgroundColourId, kCard);
     setColour(juce::PopupMenu::textColourId, kText);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, kCard2);
     setColour(juce::PopupMenu::highlightedTextColourId, kAccent);
+    setColour(juce::TextEditor::backgroundColourId, kCard2);
+    setColour(juce::TextEditor::textColourId, kText);
+    setColour(juce::TextEditor::outlineColourId, kLine);
   }
   juce::Font getTextButtonFont(juce::TextButton &, int h) override {
     return juce::Font(juce::FontOptions("Segoe UI", juce::jmin(14.0f, h * 0.5f),
