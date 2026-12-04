@@ -557,6 +557,18 @@ public:
     addAndMakeVisible(rigBtn);
     rigBtn.onClick = [this] { showRigMenu(); };
 
+    addAndMakeVisible(clickBtn);
+    addAndMakeVisible(tempoBtn);
+    addAndMakeVisible(sigBtn);
+    clickBtn.onClick = [this] {
+      auto &clk = engine.getClickTrack();
+      clk.setEnabled(!clk.isEnabled());
+      updateClickButtons();
+      saveRig();
+    };
+    tempoBtn.onClick = [this] { showClickPopover(); };
+    sigBtn.onClick = [this] { showClickPopover(); };
+
     for (int i = 0; i < 4; ++i) {
       auto *b = new juce::TextButton(kTabs[i]);
       b->setClickingTogglesState(false);
@@ -615,6 +627,7 @@ public:
     deviceManager.addAudioCallback(this);
     deviceManager.addMidiInputDeviceCallback({}, this);
     loadRig();
+    updateClickButtons();
     repaint();
   }
 
@@ -662,24 +675,10 @@ public:
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::plain)));
     g.drawText("Sunday set", 196, 30, 160, 36, juce::Justification::centredLeft);
 
-    // metronome pill
+    // metronome pill (buttons are child components)
     auto metro = juce::Rectangle<int>(getWidth() - 520, 26, 190, 44).toFloat();
     g.setColour(kPanel2);
     g.fillRoundedRectangle(metro, 22.0f);
-    g.setColour(kText);
-    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 16.0f, juce::Font::bold)));
-    g.drawText("96", metro.toNearestInt().withTrimmedLeft(16).withWidth(40),
-               juce::Justification::centredLeft);
-    g.setColour(kDim);
-    g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
-    g.drawText("BPM", metro.toNearestInt().withTrimmedLeft(54).withWidth(46),
-               juce::Justification::centredLeft);
-    g.setColour(kAccent);
-    g.drawText("▶", metro.toNearestInt().withTrimmedLeft(102).withWidth(24),
-               juce::Justification::centred);
-    g.setColour(kDim);
-    g.drawText("4/4", metro.toNearestInt().withTrimmedLeft(132).withWidth(50),
-               juce::Justification::centredLeft);
 
     g.setColour(kDim);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 14.0f, juce::Font::plain)));
@@ -875,6 +874,9 @@ public:
     auto header = getLocalBounds().removeFromTop(96);
     panic.setBounds(getWidth() - 120, 28, 92, 40);
     rigBtn.setBounds(360, 30, 84, 36);
+    clickBtn.setBounds(getWidth() - 512, 30, 76, 36);
+    tempoBtn.setBounds(getWidth() - 432, 30, 46, 36);
+    sigBtn.setBounds(getWidth() - 382, 30, 44, 36);
 
     auto tabRow = juce::Rectangle<int>(0, 96, getWidth(), 72);
     const int tabW = 118;
@@ -972,6 +974,7 @@ private:
     }
     if (valuesChanged)
       repaint();
+    syncClickButtons();
     refreshPluginList();
   }
 
@@ -1177,6 +1180,12 @@ private:
     root->setProperty("feedbackDevice", feedbackDeviceId);
     root->setProperty("feedbackEnabled", feedbackEnabled);
     root->setProperty("pluginPath", loadedPluginPath);
+    root->setProperty("clickEnabled", engine.getClickTrack().isEnabled());
+    root->setProperty("clickBpm", engine.getClickTrack().getBpm());
+    root->setProperty("clickBeats", clickBeats);
+    root->setProperty("clickSig", clickSig);
+    root->setProperty("clickMode", clickMode);
+    root->setProperty("clickLevel", engine.getClickTrack().getLevel());
     juce::Array<juce::var> arr;
     for (auto &w : widgets) {
       juce::DynamicObject::Ptr o = new juce::DynamicObject();
@@ -1220,6 +1229,22 @@ private:
     feedbackEnabled = (bool)root->getProperty("feedbackEnabled");
     loadedPluginPath = root->getProperty("pluginPath").toString();
     pendingPluginPath = loadedPluginPath;
+    auto &clk = engine.getClickTrack();
+    if (root->hasProperty("clickEnabled"))
+      clk.setEnabled((bool)root->getProperty("clickEnabled"));
+    if (root->hasProperty("clickBpm"))
+      clk.setBpm((float)(double)root->getProperty("clickBpm"));
+    if (root->hasProperty("clickBeats"))
+      clickBeats = (int)root->getProperty("clickBeats");
+    if (root->hasProperty("clickSig"))
+      clickSig = root->getProperty("clickSig").toString();
+    if (root->hasProperty("clickMode"))
+      clickMode = (int)root->getProperty("clickMode");
+    if (root->hasProperty("clickLevel"))
+      clk.setLevel((float)(double)root->getProperty("clickLevel"));
+    clk.setBeatsPerBar(clickBeats);
+    clk.setMode(clickMode);
+    updateClickButtons();
     if (auto *a = root->getProperty("widgets").getArray()) {
       widgets.clear();
       for (auto &v : *a) {
@@ -1844,6 +1869,105 @@ private:
     return false;
   }
 
+  void updateClickButtons() {
+    auto &clk = engine.getClickTrack();
+    const bool on = clk.isEnabled();
+    clickBtn.setButtonText(on ? "CLICK ON" : "CLICK");
+    clickBtn.setColour(juce::TextButton::buttonColourId, on ? kAccent : kPanel2);
+    clickBtn.setColour(juce::TextButton::textColourOffId, on ? kAccentInk : kText);
+    tempoBtn.setButtonText(juce::String(juce::roundToInt(clk.getBpm())));
+    sigBtn.setButtonText(clickSig);
+    repaint();
+  }
+
+  void syncClickButtons() {
+    auto &clk = engine.getClickTrack();
+    const auto bpm = juce::String(juce::roundToInt(clk.getBpm()));
+    const bool on = (clickBtn.getButtonText() == "CLICK ON");
+    if (tempoBtn.getButtonText() != bpm || sigBtn.getButtonText() != clickSig ||
+        on != clk.isEnabled())
+      updateClickButtons();
+  }
+
+  void showClickPopover() {
+    auto &clk = engine.getClickTrack();
+    struct Pop : public juce::Component {
+      Fanfare::IemClickTrack &clk;
+      int &beats;
+      juce::String &sigText;
+      int &mode;
+      juce::Label bpmL, sigL, modeL, levelL;
+      juce::Slider bpm, level;
+      juce::ComboBox sig, modeB;
+      juce::ToggleButton on{"Click enabled"};
+      Pop(Fanfare::IemClickTrack &c, int &b, juce::String &s, int &m)
+          : clk(c), beats(b), sigText(s), mode(m) {
+        setSize(330, 340);
+        auto lab = [this](juce::Label &l, const juce::String &t) {
+          addAndMakeVisible(l);
+          l.setText(t, juce::dontSendNotification);
+          l.setColour(juce::Label::textColourId, kDim);
+          l.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f,
+                                                 juce::Font::plain)));
+        };
+        lab(bpmL, "BPM");
+        lab(sigL, "TIME SIGNATURE");
+        lab(modeL, "COUNT-IN");
+        lab(levelL, "LEVEL");
+        addAndMakeVisible(on);
+        on.setToggleState(clk.isEnabled(), juce::dontSendNotification);
+        on.onClick = [this] { clk.setEnabled(on.getToggleState()); };
+        addAndMakeVisible(bpm);
+        bpm.setRange(40.0, 240.0, 1.0);
+        bpm.setValue(clk.getBpm(), juce::dontSendNotification);
+        bpm.setTextBoxStyle(juce::Slider::TextBoxRight, false, 64, 24);
+        bpm.onValueChange = [this] { clk.setBpm((float)bpm.getValue()); };
+        addAndMakeVisible(sig);
+        sig.addItemList({"2/4", "3/4", "4/4", "6/8"}, 1);
+        sig.setSelectedId(beats == 2 ? 1 : beats == 3 ? 2 : beats == 6 ? 4 : 3,
+                          juce::dontSendNotification);
+        sig.onChange = [this] {
+          const int id = sig.getSelectedId();
+          beats = id == 1 ? 2 : id == 2 ? 3 : id == 3 ? 4 : 6;
+          sigText = sig.getText();
+          clk.setBeatsPerBar(beats);
+        };
+        addAndMakeVisible(modeB);
+        modeB.addItemList({"Continuous", "1-bar count-in", "2-bar count-in"}, 1);
+        modeB.setSelectedId(juce::jlimit(1, 3, mode), juce::dontSendNotification);
+        modeB.onChange = [this] {
+          mode = modeB.getSelectedId();
+          clk.setMode(mode);
+        };
+        addAndMakeVisible(level);
+        level.setRange(0.0, 1.0, 0.01);
+        level.setValue(clk.getLevel(), juce::dontSendNotification);
+        level.setTextBoxStyle(juce::Slider::TextBoxRight, false, 64, 24);
+        level.onValueChange = [this] { clk.setLevel((float)level.getValue()); };
+      }
+      void resized() override {
+        auto r = getLocalBounds().reduced(18, 14);
+        on.setBounds(r.removeFromTop(28));
+        r.removeFromTop(10);
+        bpmL.setBounds(r.removeFromTop(18));
+        bpm.setBounds(r.removeFromTop(30));
+        r.removeFromTop(8);
+        sigL.setBounds(r.removeFromTop(18));
+        sig.setBounds(r.removeFromTop(30));
+        r.removeFromTop(8);
+        modeL.setBounds(r.removeFromTop(18));
+        modeB.setBounds(r.removeFromTop(30));
+        r.removeFromTop(8);
+        levelL.setBounds(r.removeFromTop(18));
+        level.setBounds(r.removeFromTop(30));
+      }
+    };
+    auto *comp = new Pop(clk, clickBeats, clickSig, clickMode);
+    juce::CallOutBox::launchAsynchronously(std::unique_ptr<juce::Component>(comp),
+                                           tempoBtn.getScreenBounds(), nullptr);
+    updateClickButtons();
+  }
+
   void showRigMenu() {
     juce::PopupMenu m;
     m.addItem(1, "Save rig as... (.rig)");
@@ -1971,6 +2095,10 @@ private:
   juce::OwnedArray<juce::TextButton> tabs;
   juce::TextButton panic;
   juce::TextButton rigBtn{"Rig"};
+  juce::TextButton clickBtn{"CLICK"}, tempoBtn{"96"}, sigBtn{"4/4"};
+  int clickBeats = 4;
+  juce::String clickSig = "4/4";
+  int clickMode = 1;
   int active = 0;
 };
 
