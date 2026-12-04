@@ -1165,7 +1165,7 @@ private:
   }
 
   juce::File rigFile() const {
-    return FanfareConstants::getAppDirectory().getChildFile("next-rig.json");
+    return FanfareConstants::getAppDirectory().getChildFile("Surface.rig");
   }
 
   void saveRigTo(const juce::File &f) {
@@ -1250,13 +1250,25 @@ private:
     openFeedback();
   }
 
-  void loadRig() { loadRigFrom(rigFile()); }
+  void loadRig() {
+    auto f = rigFile();
+    if (!f.existsAsFile()) {
+      auto legacy =
+          FanfareConstants::getAppDirectory().getChildFile("next-rig.json");
+      if (legacy.existsAsFile()) {
+        loadRigFrom(legacy);
+        saveRig();
+        return;
+      }
+    }
+    loadRigFrom(f);
+  }
 
   void saveRigAs() {
     auto chooser = std::make_shared<juce::FileChooser>(
-        "Save rig as JSON...",
-        FanfareConstants::getAppDirectory().getChildFile("SurfaceRig.json"),
-        "*.json");
+        "Save rig as...",
+        FanfareConstants::getAppDirectory().getChildFile("SurfaceRig.rig"),
+        "*.rig");
     juce::Component::SafePointer<SurfaceComponent> safe(this);
     chooser->launchAsync(
         juce::FileBrowserComponent::saveMode |
@@ -1269,7 +1281,7 @@ private:
           if (f == juce::File{})
             return;
           if (f.getFileExtension().isEmpty())
-            f = f.withFileExtension(".json");
+            f = f.withFileExtension(".rig");
           safe->saveRigTo(f);
           safe->saveRig();
         });
@@ -1277,7 +1289,7 @@ private:
 
   void loadRigAs() {
     auto chooser = std::make_shared<juce::FileChooser>(
-        "Load rig JSON...", FanfareConstants::getAppDirectory(), "*.json");
+        "Load rig...", FanfareConstants::getAppDirectory(), "*.rig;*.json");
     juce::Component::SafePointer<SurfaceComponent> safe(this);
     chooser->launchAsync(
         juce::FileBrowserComponent::openMode |
@@ -1834,8 +1846,8 @@ private:
 
   void showRigMenu() {
     juce::PopupMenu m;
-    m.addItem(1, "Save rig as... (.json)");
-    m.addItem(2, "Load rig... (.json)");
+    m.addItem(1, "Save rig as... (.rig)");
+    m.addItem(2, "Load rig... (.rig / .json)");
     m.addSeparator();
     m.addItem(3, "Reveal data folder");
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&rigBtn),
