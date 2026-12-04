@@ -79,24 +79,23 @@ static void applySurfaceTheme(int themeIndex, int themeMode) {
     kDanger = juce::Colour(0xffc94a44);
   }
 
-  if (auto *laf = juce::LookAndFeel::getDefaultLookAndFeel()) {
-    laf->setColour(juce::ResizableWindow::backgroundColourId, kBg);
-    laf->setColour(juce::TextButton::buttonColourId, kPanel2);
-    laf->setColour(juce::TextButton::buttonOnColourId, kAccent);
-    laf->setColour(juce::TextButton::textColourOffId, kText);
-    laf->setColour(juce::TextButton::textColourOnId, kAccentInk);
-    laf->setColour(juce::Label::textColourId, kText);
-    laf->setColour(juce::ComboBox::backgroundColourId, kPanel2);
-    laf->setColour(juce::ComboBox::textColourId, kText);
-    laf->setColour(juce::ComboBox::outlineColourId, kLine2);
-    laf->setColour(juce::ComboBox::arrowColourId, kDim);
-    laf->setColour(juce::ToggleButton::textColourId, kText);
-    laf->setColour(juce::ToggleButton::tickColourId, kAccent);
-    laf->setColour(juce::TabbedComponent::backgroundColourId, kBg);
-    laf->setColour(juce::TabbedComponent::outlineColourId, kLine);
-    laf->setColour(juce::TabbedButtonBar::tabTextColourId, kDim);
-    laf->setColour(juce::TabbedButtonBar::frontTextColourId, kText);
-  }
+  auto &laf = juce::LookAndFeel::getDefaultLookAndFeel();
+  laf.setColour(juce::ResizableWindow::backgroundColourId, kBg);
+  laf.setColour(juce::TextButton::buttonColourId, kPanel2);
+  laf.setColour(juce::TextButton::buttonOnColourId, kAccent);
+  laf.setColour(juce::TextButton::textColourOffId, kText);
+  laf.setColour(juce::TextButton::textColourOnId, kAccentInk);
+  laf.setColour(juce::Label::textColourId, kText);
+  laf.setColour(juce::ComboBox::backgroundColourId, kPanel2);
+  laf.setColour(juce::ComboBox::textColourId, kText);
+  laf.setColour(juce::ComboBox::outlineColourId, kLine2);
+  laf.setColour(juce::ComboBox::arrowColourId, kDim);
+  laf.setColour(juce::ToggleButton::textColourId, kText);
+  laf.setColour(juce::ToggleButton::tickColourId, kAccent);
+  laf.setColour(juce::TabbedComponent::backgroundColourId, kBg);
+  laf.setColour(juce::TabbedComponent::outlineColourId, kLine);
+  laf.setColour(juce::TabbedButtonBar::tabTextColourId, kDim);
+  laf.setColour(juce::TabbedButtonBar::frontTextColourId, kText);
 }
 
 class SurfaceLookAndFeel : public juce::LookAndFeel_V4 {
