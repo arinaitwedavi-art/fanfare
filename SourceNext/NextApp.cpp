@@ -1025,7 +1025,7 @@ private:
     const auto name = engine.getAvailablePluginName(idx);
     statusLabel.setText("Loading " + name + "...", juce::dontSendNotification);
     engine.loadPluginIntoSlot(0, 0, idx,
-                              [this, name](bool ok, const juce::String &error) {
+                              [this, name, idx](bool ok, const juce::String &error) {
       juce::MessageManager::callAsync([this, ok, error, name, idx] {
         if (ok)
           loadedPluginName = name;
