@@ -43,13 +43,18 @@ jobs:
         run: |
           ctest --test-dir build-win -C Release --output-on-failure
 
+      - name: Stage Surface Next
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Get-ChildItem "build-win/SurfaceNext_artefacts/Release/*.exe" | Copy-Item -Destination "out/Surface.exe" -Force
+
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Surface-Windows
           path: |
-            Surface.exe
-            build-win/Fanfare_artefacts/Release/Fanfare.pdb
+            out/Surface.exe
           if-no-files-found: error
 
 # macOS job removed for the Surface fork: only the Windows build is published.
