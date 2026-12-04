@@ -202,7 +202,6 @@ public:
     saveRig();
     closeParamEditor();
     detachParamListener();
-    settingsPanel = nullptr;
     feedbackOut.reset();
     deviceManager.removeMidiInputDeviceCallback({}, this);
     deviceManager.removeAudioCallback(this);
