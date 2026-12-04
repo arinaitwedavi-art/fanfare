@@ -461,34 +461,36 @@ public:
     const int fw = 96, kh = 190;
     int fx = content.getX() + 8;
     for (int i = 0; i < 8; ++i) {
-      drawWidgetFader(g, widgets[i], fx, content.getY() + 10, fw, kh);
+      drawWidgetFader(g, widgets[i], fx, content.getY() + 10, fw, kh, i);
       fx += fw + 12;
     }
     // master fader (widget 8)
-    drawWidgetFader(g, widgets[8], content.getRight() - 96 - 16, content.getY() + 10, fw, kh + 30);
+    drawWidgetFader(g, widgets[8], content.getRight() - 96 - 16, content.getY() + 10, fw,
+                    kh + 30, 8);
 
     // knobs row (widgets 9..16)
     const int ky = content.getY() + kh + 40;
     int kx = content.getX() + 30;
     for (int i = 9; i < 17; ++i) {
-      drawWidgetKnob(g, widgets[i], kx, ky);
+      drawWidgetKnob(g, widgets[i], kx, ky, i);
       kx += 96;
     }
     // buttons row (widgets 17..24)
     const int by = ky + 100;
     int bx = content.getX() + 8;
     for (int i = 17; i < 25; ++i) {
-      drawWidgetButton(g, widgets[i], bx, by, 96, 52);
+      drawWidgetButton(g, widgets[i], bx, by, 96, 52, i);
       bx += 96 + 8;
     }
     // M/S under faders (widgets 25..40)
     for (int i = 0; i < 8; ++i) {
       const int mx = content.getX() + 8 + i * (fw + 12);
-      drawWidgetButton(g, widgets[25 + i], mx, content.getY() + kh + 12, 44, 30); // M
-      drawWidgetButton(g, widgets[33 + i], mx + 52, content.getY() + kh + 12, 44, 30); // S
+      drawWidgetButton(g, widgets[25 + i], mx, content.getY() + kh + 12, 44, 30, 25 + i); // M
+      drawWidgetButton(g, widgets[33 + i], mx + 52, content.getY() + kh + 12, 44, 30,
+                       33 + i); // S
     }
     // master stop
-    drawWidgetButton(g, widgets[41], content.getRight() - 96 - 16, by, 96, 52);
+    drawWidgetButton(g, widgets[41], content.getRight() - 96 - 16, by, 96, 52, 41);
 
     // side: mod wheel + pitch bend
     auto side = content.removeFromRight(0);
@@ -501,7 +503,8 @@ public:
       paintEditPanel(g, stage);
   }
 
-  void drawWidgetFader(juce::Graphics &g, const Widget &w, int x, int y, int wd, int ht) {
+  void drawWidgetFader(juce::Graphics &g, const Widget &w, int x, int y, int wd, int ht,
+                       int idx) {
     juce::Rectangle<float> track((float)x, (float)y, (float)wd, (float)ht);
     g.setColour(kBg);
     g.fillRoundedRectangle(track, 10.0f);
@@ -517,10 +520,10 @@ public:
     g.setColour(kMuted);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
     g.drawText(w.label, x - 20, y + ht + 6, wd + 40, 18, juce::Justification::centred);
-    widgetRects[&w - &widgets[0]] = track.toNearestInt();
+    widgetRects[idx] = track.toNearestInt();
   }
 
-  void drawWidgetKnob(juce::Graphics &g, const Widget &w, int x, int y) {
+  void drawWidgetKnob(juce::Graphics &g, const Widget &w, int x, int y, int idx) {
     const int r = 34;
     juce::Rectangle<float> c((float)x, (float)y, 68.0f, 68.0f);
     g.setColour(kCard);
@@ -539,10 +542,11 @@ public:
     g.setColour(kMuted);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 12.0f, juce::Font::plain)));
     g.drawText(w.label, x - 14, y + 72, 96, 18, juce::Justification::centred);
-    widgetRects[&w - &widgets[0]] = c.toNearestInt();
+    widgetRects[idx] = c.toNearestInt();
   }
 
-  void drawWidgetButton(juce::Graphics &g, const Widget &w, int x, int y, int wd, int ht) {
+  void drawWidgetButton(juce::Graphics &g, const Widget &w, int x, int y, int wd, int ht,
+                        int idx) {
     const bool on = w.value > 0.5f;
     juce::Rectangle<float> r((float)x, (float)y, (float)wd, (float)ht);
     g.setColour(on ? w.colour : kCard2);
@@ -550,7 +554,7 @@ public:
     g.setColour(on ? kAccentInk : kText);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 13.0f, juce::Font::bold)));
     g.drawText(w.label, r, juce::Justification::centred);
-    widgetRects[&w - &widgets[0]] = r.toNearestInt();
+    widgetRects[idx] = r.toNearestInt();
   }
 
   void drawModWheel(juce::Graphics &g, juce::Rectangle<int> content) {
@@ -1414,29 +1418,78 @@ public:
   }
 
   // ============ plugin / param / feedback ============
-  void loadSelectedPlugin() {
-    const int idx = pluginIndex;
-    if (idx < 0 || idx >= engine.getNumAvailablePlugins())
+  void showPluginPicker(const juce::String &deviceId) {
+    juce::PopupMenu m;
+    m.addItem(1, "Scan VST3 folders...");
+    const int n = engine.getNumAvailablePlugins();
+    for (int i = 0; i < n; ++i)
+      m.addItem(2 + i, engine.getAvailablePluginName(i));
+    juce::PopupMenu::Options o;
+    o = o.withTargetComponent(this);
+    m.showMenuAsync(o, [this, deviceId](int r) {
+      if (r == 1)
+        engine.scanForPlugins();
+      else if (r >= 2)
+        loadPluginIntoDevice(deviceId, r - 2);
+    });
+  }
+
+  void loadPluginIntoDevice(const juce::String &deviceId, int pluginIdx) {
+    auto it = std::find_if(devices.begin(), devices.end(),
+                           [&](const Device &d) { return d.id == deviceId; });
+    if (it == devices.end() || pluginIdx < 0 ||
+        pluginIdx >= engine.getNumAvailablePlugins())
       return;
+    if (it->slot < 0) {
+      bool used[24] = {};
+      for (auto &d : devices)
+        if (d.slot >= 0)
+          used[d.slot] = true;
+      for (int s = 0; s < 24; ++s)
+        if (!used[s]) {
+          it->slot = s;
+          break;
+        }
+    }
+    const int slotIdx = it->slot;
     detachParamListener();
     closeParamEditor();
-    auto *slot = engine.getSlot(0);
+    auto *slot = engine.getSlot(slotIdx);
     if (slot) {
       slot->setInputChannelIndex(0);
       slot->setInputStereo(true);
       slot->setFohLevel(0.8f);
       slot->setIemLevel(0.8f);
     }
-    const auto name = engine.getAvailablePluginName(idx);
-    engine.loadPluginIntoSlot(0, 0, idx, [this, name, idx](bool ok, const juce::String &er) {
-      juce::MessageManager::callAsync([this, ok, er, name, idx] {
-        if (ok) {
-          loadedPluginName = name;
-          loadedPluginPath = engine.getAvailablePluginPath(idx);
-          saveRig();
-        }
-      });
-    });
+    const auto name = engine.getAvailablePluginName(pluginIdx);
+    engine.loadPluginIntoSlot(
+        slotIdx, 0, pluginIdx,
+        [this, name, pluginIdx, deviceId](bool ok, const juce::String &) {
+          juce::MessageManager::callAsync([this, ok, name, pluginIdx, deviceId] {
+            if (ok) {
+              loadedPluginPath = engine.getAvailablePluginPath(pluginIdx);
+              auto dit = std::find_if(devices.begin(), devices.end(),
+                                      [&](const Device &d) {
+                                        return d.id == deviceId;
+                                      });
+              if (dit != devices.end())
+                dit->name = name;
+              saveRig();
+              repaint();
+            }
+          });
+        });
+  }
+
+  void mouseDoubleClick(const juce::MouseEvent &e) override {
+    if (active != 0 || settingsOpen)
+      return;
+    for (auto &d : devices)
+      if (d.b.contains(e.getPosition())) {
+        if (d.inp && d.out)
+          showPluginPicker(d.id);
+        return;
+      }
   }
 
   class ParamListener : public juce::AudioProcessorListener {
@@ -1820,7 +1873,7 @@ private:
   juce::AudioProcessor *listeningPlugin = nullptr;
   juce::Component::SafePointer<juce::DialogWindow> paramEditorWindow;
   std::unique_ptr<juce::MidiOutput> feedbackOut;
-  juce::String feedbackDeviceId, loadedPluginName, loadedPluginPath;
+  juce::String feedbackDeviceId, loadedPluginPath;
   bool feedbackEnabled = true;
   std::atomic<int> midiLearnWidget { -1 };
   juce::String learnStatus;
@@ -1831,7 +1884,6 @@ private:
   juce::String clickSig = "4/4";
   int lastBeat = 0;
   float beatFlash = 0.0f;
-  int pluginIndex = -1;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SurfaceComponent)
 };
